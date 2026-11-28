@@ -219,7 +219,7 @@ function loadController({ users = [], env = {}, sendThrows = false, sendHangs = 
   const store = users.map((u) => ({ ...u }));
   const find = (tz) => store.find((u) => String(u.tz) === String(tz));
   const dependencies = {
-    "./SystemCode.auth": { systemCode: () => ({ send: async () => "sent", check: async () => "ok", ticketFor: () => "t", ticketOk: () => true }) },
+    "./SystemCode.auth": { systemCode: () => ({ send: async () => "sent", check: async () => "ok", ticketFor: () => "t", ticketOk: () => true, ticketCv: () => null }) },
     bcryptjs: require("bcryptjs"),
     jsonwebtoken: { verify: () => refreshPayload },
     path,
@@ -236,6 +236,8 @@ function loadController({ users = [], env = {}, sendThrows = false, sendHangs = 
           if (hit) Object.assign(hit, data);
           return { success: true };
         },
+        // The reset after a right password (Codex, 2026-11-28): the account is unlocked here.
+        async clearFailuresIfUnlocked() { return { success: true, result: {} }; },
         async addRefreshHash(tz, hash, max, clearLegacy) {
           const hit = find(tz);
           if (hit) { hit.refreshHashes = [...(hit.refreshHashes || []), hash].slice(-max); if (clearLegacy) hit.refreshHash = null; }
@@ -564,6 +566,8 @@ test("the IT script resets without the 3-failure condition, emails, and audits a
     async get(filter, room) {
       return { success: true, result: room === "active" && filter.tz === SYSTEM_TZ ? [systemUser({ failedLoginCount: 0 })] : [] };
     },
+    // The reset after a right password (Codex, 2026-11-28): the account is unlocked here.
+    async clearFailuresIfUnlocked() { return { success: true, result: {} }; },
     async addRefreshHash() { return { success: true }; },
     async dropRefreshHash() { return { success: true }; },
     async update(filter, data, room) { updates.push({ filter, data, room }); return { success: true }; },
@@ -603,6 +607,8 @@ test("the IT script refuses an unusable mailbox or a missing system account and 
   const updates = [];
   const model = {
     async get() { return { success: true, result: [] }; },
+    // The reset after a right password (Codex, 2026-11-28): the account is unlocked here.
+    async clearFailuresIfUnlocked() { return { success: true, result: {} }; },
     async addRefreshHash() { return { success: true }; },
     async dropRefreshHash() { return { success: true }; },
     async update(...a) { updates.push(a); return { success: true }; },
@@ -886,6 +892,8 @@ function loadEnsureSystemAdmin({ users = [], env = {}, smtp = true } = {}) {
     async get(filter, room) {
       return { success: true, result: room === "active" ? store.filter((u) => u.tz === filter.tz) : [] };
     },
+    // The reset after a right password (Codex, 2026-11-28): the account is unlocked here.
+    async clearFailuresIfUnlocked() { return { success: true, result: {} }; },
     async addRefreshHash() { return { success: true }; },
     async dropRefreshHash() { return { success: true }; },
     async update(filter, data, room) { calls.updates.push({ filter, data, room }); return { success: true }; },
@@ -965,4 +973,37 @@ test("any non-empty password is accepted (owner, 2026-11-03): short, digits only
   assert.equal(newPasswordProblem(""), "PASSWORD_REQUIRED");
   assert.equal(newPasswordProblem(undefined), "PASSWORD_REQUIRED");
   assert.equal(newPasswordProblem("x".repeat(129)), "PASSWORD_TOO_LONG");
+});
+
+// Codex, 2026-11-28: a sign-in that checked the old password while the
+// password changed got a token newer than the change. The token now carries
+// the credential version it was checked against (cv), and any later change
+// ends it at once, whatever the clock says.
+test("credentialStamp is the latest of the change dates, 0 when none", () => {
+  assert.equal(sp.credentialStamp({}), 0);
+  const a = new Date("2026-11-28T10:00:00Z");
+  const b = new Date("2026-11-28T10:00:05Z");
+  assert.equal(sp.credentialStamp({ passwordChangedAt: a, recoveredAt: b, signedOutAt: null }), b.getTime());
+});
+
+test("a token whose cv is older than the account's credentials is stale, even in the same second", () => {
+  const checked = { passwordChangedAt: new Date("2026-11-28T10:00:00.100Z") };
+  const cv = sp.credentialStamp(checked);
+  const iat = Math.floor(new Date("2026-11-28T10:00:00.900Z").getTime() / 1000);
+  const changedMeanwhile = { passwordChangedAt: new Date("2026-11-28T10:00:00.500Z") };
+  assert.equal(sp.tokenIsStale(iat, changedMeanwhile), false, "the clock alone misses it");
+  assert.equal(sp.tokenIsStale(iat, changedMeanwhile, cv), true);
+  assert.equal(sp.tokenIsStale(iat, checked, cv), false, "nothing changed");
+  assert.equal(sp.tokenIsStale(iat, changedMeanwhile, undefined), false, "a token without cv keeps the old rule");
+});
+
+// Codex re-review, 2026-11-28 (C): the tokens issued right after a password
+// change carry cv of that change, so a second reset before they are issued
+// (or any later one) ends them.
+test("the session issued after change-password carries cv of the change it saved", async () => {
+  const ctx = loadController({ users: [systemUser({ passwordChangedAt: new Date(0) })] });
+  const res = await changePassword(ctx, ctx.find(SYSTEM_TZ), { currentPassword: "current-pass-1", newPassword: "brand-new-pass-9" });
+  assert.equal(res.statusCode, 200);
+  const saved = new Date(ctx.find(SYSTEM_TZ).passwordChangedAt).getTime();
+  assert.equal(ctx.calls.tokens.at(-1).payload.cv, saved);
 });

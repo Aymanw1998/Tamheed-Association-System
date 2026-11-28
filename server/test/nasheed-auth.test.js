@@ -15,7 +15,9 @@ const SYSTEM_TZ = "900000001";
 const PASSWORD = "synthetic-pass-1";
 const HOST = "nasheed.example.test";
 
-const MANAGER = { _id: "u1", tz: "900000002", firstname: "منشد", lastname: "أ", role: "مرشد", permissionGrants: ["nasheeds.manage"], room: "active" };
+const MANAGER = { _id: "u1", tz: "900000002", firstname: "منشد", lastname: "أ", role: "مرشد", permissionGrants: ["nasheeds.create", "nasheeds.edit", "nasheeds.delete", "nasheeds.purge"], room: "active" };
+// Codex, 2026-11-28: one key per operation; any one of them opens the site.
+const EDITOR = { _id: "u7", tz: "900000007", firstname: "محرر", lastname: "ج", role: "مرشد", permissionGrants: ["nasheeds.edit"], room: "active" };
 const GUIDE = { _id: "u2", tz: "900000003", firstname: "مرشد", lastname: "ب", role: "مرشد", room: "active" };
 const LOCKED = { ...MANAGER, _id: "u3", tz: "900000004", lockedAt: "2026-11-01T00:00:00Z" };
 const WAITING = { ...MANAGER, _id: "u4", tz: "900000005", room: "waiting" };
@@ -32,15 +34,15 @@ function users(seed) {
   };
 }
 
-function setup(seed = [MANAGER, GUIDE, LOCKED, WAITING, MUST, SYSTEM]) {
+function setup(seed = [MANAGER, GUIDE, LOCKED, WAITING, MUST, SYSTEM, EDITOR], { verify, stillUnlocked = () => true } = {}) {
   const model = users(seed);
   const failures = [];
   const cleared = [];
   const auth = createNasheedAuth({
     users: model,
-    verifyPassword: async (user, room, password) => ({ ok: password === PASSWORD }),
+    verifyPassword: verify ? (user, room, password) => verify(model, user, password) : async (user, room, password) => ({ ok: password === PASSWORD }),
     countFailure: async (req, user) => { failures.push(user.tz); },
-    clearFailures: async (user) => { cleared.push(user.tz); },
+    clearFailures: async (user) => { cleared.push(user.tz); return stillUnlocked(user); },
     systemTz: () => SYSTEM_TZ,
     log: () => {},
   });
@@ -71,11 +73,11 @@ async function guard(requireNasheed, cookie, extra = {}) {
   return { r, passed, request };
 }
 
-test("a staff member with nasheeds.manage signs in and gets the cookie", async () => {
+test("a staff member with every nasheeds key signs in, gets the cookie and is told his keys", async () => {
   const { auth } = setup();
   const r = await signIn(auth, MANAGER.tz);
   assert.equal(r.statusCode, 200, JSON.stringify(r.body));
-  assert.deepEqual(r.body, { ok: true, user: { name: "منشد أ" } });
+  assert.deepEqual(r.body, { ok: true, user: { name: "منشد أ", permissions: ["nasheeds.create", "nasheeds.delete", "nasheeds.edit", "nasheeds.purge"] } });
   const [cookie] = r.cookies;
   assert.equal(cookie.name, NASHEED_COOKIE);
   assert.equal(cookie.options.httpOnly, true);
@@ -94,7 +96,7 @@ test("a wrong password counts a failure and answers BAD_LOGIN; an unknown tz too
   assert.equal(wrong.cookies.length, 0);
 });
 
-test("no nasheeds.manage answers NO_ACCESS after the right password", async () => {
+test("no nasheeds key answers NO_ACCESS after the right password", async () => {
   const { auth } = setup();
   const r = await signIn(auth, GUIDE.tz);
   assert.equal(r.statusCode, 403);
@@ -132,7 +134,7 @@ test("me answers the name; logout clears the cookie", async () => {
   assert.equal(passed, true);
   const me = res();
   await auth.me(request, me);
-  assert.deepEqual(me.body, { ok: true, user: { name: "منشد أ" } });
+  assert.deepEqual(me.body, { ok: true, user: { name: "منشد أ", permissions: ["nasheeds.create", "nasheeds.delete", "nasheeds.edit", "nasheeds.purge"] } });
   const out = res();
   await auth.logout(req(), out);
   assert.equal(out.cleared[0].name, NASHEED_COOKIE);
@@ -166,7 +168,7 @@ test("requireNasheed refuses a token older than a password change, and a user wh
   assert.equal(stale.r.body.code, "NASHEED_SIGNED_OUT");
   delete user.passwordChangedAt;
 
-  user.permissionRevokes = ["nasheeds.manage"];
+  user.permissionRevokes = ["nasheeds.create", "nasheeds.edit", "nasheeds.delete", "nasheeds.purge"];
   assert.equal((await guard(requireNasheed, cookie)).r.statusCode, 401);
   delete user.permissionRevokes;
 
@@ -181,7 +183,7 @@ test("requireNasheed refuses a token older than a password change, and a user wh
   const ok = await guard(requireNasheed, cookie);
   assert.equal(ok.passed, true);
   assert.equal(ok.request.actor.tz, MANAGER.tz);
-  assert.ok(ok.request.actor.permissions.has("nasheeds.manage"));
+  assert.ok(ok.request.actor.permissions.has("nasheeds.edit"));
 });
 
 test("without NASHEED_SESSION_SECRET sign-in and every guarded request answer 500", async () => {
@@ -194,4 +196,47 @@ test("without NASHEED_SESSION_SECRET sign-in and every guarded request answer 50
   } finally {
     process.env.NASHEED_SESSION_SECRET = saved;
   }
+});
+
+test("one key is enough to sign in, and the answer names only that key", async () => {
+  const { auth } = setup();
+  const r = await signIn(auth, EDITOR.tz);
+  assert.equal(r.statusCode, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.user.permissions, ["nasheeds.edit"]);
+});
+
+// Codex, 2026-11-28, finding 1: a lock set by another request while the
+// password was being checked must not be undone by this sign-in.
+test("a lock set during the password check is kept: LOCKED and no cookie", async () => {
+  const { auth, cleared } = setup(undefined, { stillUnlocked: () => false });
+  const r = await signIn(auth, MANAGER.tz);
+  assert.equal(r.statusCode, 423);
+  assert.equal(r.body.code, "LOCKED");
+  assert.equal(r.cookies.length, 0);
+  assert.deepEqual(cleared, [MANAGER.tz], "the conditional reset was asked, and found the lock");
+});
+
+// Codex, 2026-11-28, finding 2: the password changed while the old one was
+// being checked, in the same second: the cookie this sign-in got is refused.
+test("a password changed during the check ends that sign-in's session at its first use", async () => {
+  const { auth, requireNasheed } = setup(undefined, {
+    verify: async (model, user, password) => {
+      model.docs.find((d) => d.tz === user.tz).passwordChangedAt = new Date().toISOString();
+      return { ok: password === PASSWORD };
+    },
+  });
+  const r = await signIn(auth, MANAGER.tz);
+  assert.equal(r.statusCode, 200);
+  const used = await guard(requireNasheed, r.cookies[0].value);
+  assert.equal(used.passed, false);
+  assert.equal(used.r.statusCode, 401);
+});
+
+test("GET /me names the signed-in user's nasheeds keys", async () => {
+  const { auth, requireNasheed } = setup();
+  const cookie = (await signIn(auth, EDITOR.tz)).cookies[0].value;
+  const g = await guard(requireNasheed, cookie);
+  const r = res();
+  await auth.me(g.request, r);
+  assert.deepEqual(r.body, { ok: true, user: { name: "محرر ج", permissions: ["nasheeds.edit"] } });
 });

@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as api from "../api";
 import { Link } from "../router.jsx";
 import { toast } from "../ui/toast.jsx";
 import { byTitle, matches } from "../arabic";
-import { buildNasheedPdf, sharePdf, printPdf, pdfFileName } from "../pdf";
+import { buildNasheedPdf, sharePdf, printPdf, pdfFileName, HEADING_MAX } from "../pdf";
 
 // Build a list for a performance or a rehearsal (owner, 2026-11-27): pick
 // nasheeds from the library, put them in order, type a heading if wanted, and
@@ -18,6 +18,13 @@ export default function Build() {
   const [picked, setPicked] = useState([]);
   const [heading, setHeading] = useState("");
   const [busy, setBusy] = useState(false);
+  // The PDF made for the list as it is now; any change to the list or the
+  // heading drops it, so what is shared is always what is on screen.
+  const [ready, setReady] = useState(null);
+  // Counts the changes: a PDF finished after a change is for an older list
+  // and is dropped (Codex, 2026-11-28).
+  const revision = useRef(0);
+  const changed = () => { revision.current += 1; setReady(null); };
 
   useEffect(() => {
     let alive = true;
@@ -32,28 +39,36 @@ export default function Build() {
   const shown = useMemo(() => (library || []).filter((n) => matches(n, query)), [library, query]);
 
   // A copy of the nasheed as loaded: the PDF prints it even if it is deleted meanwhile.
-  const add = (n) => setPicked((list) => [...list, { key: nextKey++, title: n.title, lines: n.lines }]);
-  const move = (index, by) => setPicked((list) => {
+  const add = (n) => { changed(); setPicked((list) => [...list, { key: nextKey++, title: n.title, lines: n.lines }]); };
+  const move = (index, by) => { changed(); setPicked((list) => {
     const next = [...list];
     const [item] = next.splice(index, 1);
     next.splice(index + by, 0, item);
     return next;
-  });
-  const remove = (key) => setPicked((list) => list.filter((item) => item.key !== key));
+  }); };
+  const remove = (key) => { changed(); setPicked((list) => list.filter((item) => item.key !== key)); };
 
-  const make = async (then) => {
+  // Makes the file only (Codex, 2026-11-28): a phone opens the share sheet
+  // only right after a tap, and a long PDF takes longer to draw than that.
+  const make = async () => {
     if (!picked.length || busy) return;
     setBusy(true);
+    setReady(null);
+    const made = revision.current;
     try {
       const blob = await buildNasheedPdf({ heading, nasheeds: picked.map(({ title, lines }) => ({ title, lines })) });
-      const name = pdfFileName(heading);
-      const outcome = await then(blob, name);
-      if (outcome === "downloaded") toast.success("نُزّل ملف PDF إلى جهازك");
+      if (revision.current === made) setReady({ blob, name: pdfFileName(heading) });
     } catch {
       toast.error("تعذّر إنشاء ملف PDF. حاول مرة أخرى.");
     } finally {
       setBusy(false);
     }
+  };
+  // Each on its own tap, with the file already made.
+  const send = async (then) => {
+    if (!ready) return;
+    const outcome = await then(ready.blob, ready.name);
+    if (outcome === "downloaded") toast.success("نُزّل ملف PDF إلى جهازك");
   };
 
   return (
@@ -81,7 +96,7 @@ export default function Build() {
         <div className="card">
           <h2>القائمة ({picked.length})</h2>
           <label htmlFor="heading">عنوان في أعلى الملف (اختياري)
-            <input id="heading" placeholder="مثلًا: حفل الختام" value={heading} onChange={(e) => setHeading(e.target.value)} />
+            <input id="heading" maxLength={HEADING_MAX} placeholder="مثلًا: حفل الختام" value={heading} onChange={(e) => { changed(); setHeading(e.target.value); }} />
           </label>
           {picked.length === 0 && <p className="muted">لم تُضف أناشيد بعد.</p>}
           <ol className="picked">
@@ -95,9 +110,15 @@ export default function Build() {
             ))}
           </ol>
           <div className="row">
-            <button type="button" className="primary" disabled={!picked.length || busy} onClick={() => make(sharePdf)}>{busy ? "جارٍ الإنشاء…" : "إنشاء PDF"}</button>
-            <button type="button" disabled={!picked.length || busy} onClick={() => make(printPdf)}>طباعة</button>
+            <button type="button" className={ready ? "" : "primary"} disabled={!picked.length || busy} onClick={make}>{busy ? "جارٍ الإنشاء…" : "إنشاء PDF"}</button>
           </div>
+          {ready && (
+            <div className="row pdf-ready" aria-live="polite">
+              <span className="grow ok">الملف جاهز</span>
+              <button type="button" className="primary" onClick={() => send(sharePdf)}>مشاركة</button>
+              <button type="button" onClick={() => send(printPdf)}>طباعة</button>
+            </div>
+          )}
         </div>
       </div>
     </section>

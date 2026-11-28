@@ -16,6 +16,9 @@ const ItLoginCodeModelDef = {
         codeHash: { type: "string", required: false, default: null },
         expiresAt: { type: "date", required: true },
         attempts: { type: "number", required: false, default: 0 },
+        // The credentials the password step checked (utils/systemPassword
+        // credentialStamp): a password changed since cancels the code.
+        cv: { type: "number", required: false, default: null },
     },
 };
 

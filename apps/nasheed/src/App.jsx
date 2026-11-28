@@ -9,7 +9,8 @@ import SignIn from "./screens/SignIn.jsx";
 import WaveHero from "./ui/WaveHero.jsx";
 
 // The nasheed site (owner, 2026-11-27). Guests read the library; the manager
-// (nasheeds.manage) adds, edits, deletes and builds a list for the PDF.
+// (nasheeds.create, .edit, .delete, each its own key) adds, edits, deletes;
+// anyone signed in builds a list for the PDF.
 //   /            the library        /n/:id       one nasheed
 //   /new         a new nasheed      /n/:id/edit  edit one
 //   /build       build a list       /login       staff sign-in
@@ -17,10 +18,10 @@ const ID = "([0-9a-fA-F]{24})";
 
 function Screen({ path }) {
   if (path === "/login") return <SignIn />;
-  if (path === "/new") return <StaffOnly><Edit /></StaffOnly>;
+  if (path === "/new") return <StaffOnly need="nasheeds.create"><Edit /></StaffOnly>;
   if (path === "/build") return <StaffOnly><Build /></StaffOnly>;
   let m = path.match(new RegExp(`^/n/${ID}/edit$`));
-  if (m) return <StaffOnly><Edit id={m[1]} /></StaffOnly>;
+  if (m) return <StaffOnly need="nasheeds.edit"><Edit id={m[1]} /></StaffOnly>;
   m = path.match(new RegExp(`^/n/${ID}$`));
   if (m) return <Read id={m[1]} />;
   return <Library />;

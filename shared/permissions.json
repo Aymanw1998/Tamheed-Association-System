@@ -32,7 +32,10 @@
       "manage"
     ],
     "nasheeds": [
-      "manage"
+      "create",
+      "edit",
+      "delete",
+      "purge"
     ],
     "attendance": [
       "view",
@@ -244,7 +247,10 @@
           "manage": "إدارة شاشات العرض"
         },
         "nasheeds": {
-          "manage": "إدارة الأناشيد"
+          "create": "إضافة نشيد",
+          "edit": "تعديل نشيد",
+          "delete": "حذف نشيد إلى سلة المحذوفات",
+          "purge": "حذف نهائي من سلة المحذوفات"
         },
         "students": {
           "purge": "حذف نهائي من سلة المحذوفات",

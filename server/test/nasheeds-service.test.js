@@ -159,3 +159,22 @@ test("normalizeArabic folds hamza, ta marbuta and alif maqsura and drops tashkee
   assert.equal(normalizeArabic("آمـــين"), normalizeArabic("امين"));
   assert.equal(normalizeArabic("ABC"), "abc");
 });
+
+// Codex, 2026-11-28, finding 6: «تراجع» on the nasheed site and a restore in
+// «سلة المحذوفات» at the same moment both see the nasheed missing; MongoDB's
+// unique _id lets one insert win, and the other is answered as "already
+// there" (409), not as a server error.
+test("two restores at the same moment: one restores, the other answers 409 EXISTS", async () => {
+  const { svc, bin, nasheeds } = setup();
+  const doc = await svc.create({ title: "ن", lines: LINES }, req());
+  await svc.remove(doc._id, req());
+  const create = nasheeds.create.bind(nasheeds);
+  nasheeds.create = async (data) => {
+    if (nasheeds.all().some((d) => d._id === String(data._id))) throw Object.assign(new Error("E11000 duplicate key error"), { code: 11000 });
+    return create(data);
+  };
+  const [a, b] = await Promise.all([svc.trashHooks.restore(bin.rows[0], req()), svc.trashHooks.restore(bin.rows[0], req())]);
+  const results = [a, b].map((r) => (r.ok ? "ok" : `${r.status} ${r.code}`)).sort();
+  assert.deepEqual(results, ["409 EXISTS", "ok"]);
+  assert.equal(nasheeds.all().filter((d) => d._id === doc._id).length, 1);
+});

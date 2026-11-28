@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import * as api from "../api";
 import { Link, navigate } from "../router.jsx";
-import { useSession } from "../session.jsx";
+import { can, useSession } from "../session.jsx";
 import NasheedLines from "../ui/NasheedLines.jsx";
 import { confirmDelete, deleteWithUndo } from "../ui/deleteNasheed";
 
@@ -46,8 +46,8 @@ export default function Read({ id }) {
       <NasheedLines lines={nasheed.lines} size={19} />
       {user && (
         <div className="row actions">
-          <Link to={`/n/${nasheed._id}/edit`} className="button">تعديل</Link>
-          <button type="button" className="danger" onClick={remove}>حذف</button>
+          {can(user, "nasheeds.edit") && <Link to={`/n/${nasheed._id}/edit`} className="button">تعديل</Link>}
+          {can(user, "nasheeds.delete") && <button type="button" className="danger" onClick={remove}>حذف</button>}
         </div>
       )}
     </article>

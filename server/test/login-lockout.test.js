@@ -62,7 +62,7 @@ test("afterSuccess clears the counter and the lock", () => {
 /* ---------- controller ---------- */
 
 function loadController({ user, room = "active", env = {}, ...opts } = {}) {
-  const calls = { updates: [], emails: [], increments: [], locks: [] };
+  const calls = { updates: [], emails: [], increments: [], locks: [], clears: [], signed: [] };
   const stored = user === undefined
     ? { _id: "id-1", tz: "1", roles: [], password: FAKE_HASH }
     : user;
@@ -85,6 +85,13 @@ function loadController({ user, room = "active", env = {}, ...opts } = {}) {
           stored.failedLoginCount = (Number(stored.failedLoginCount) || 0) + 1;
           return { success: true, result: { ...stored } };
         },
+        // Codex, 2026-11-28: the reset after a right password never clears a lock.
+        async clearFailuresIfUnlocked(tz, r) {
+          calls.clears.push([tz, r]);
+          if (opts.lockedMeanwhile) return { success: true, result: null };
+          stored.failedLoginCount = 0;
+          return { success: true, result: { ...stored } };
+        },
         async lockIfThresholdReached(tz, lockedAt, threshold, r) {
           calls.locks.push([tz, lockedAt, threshold, r]);
           return { success: true, result: null };
@@ -96,8 +103,8 @@ function loadController({ user, room = "active", env = {}, ...opts } = {}) {
       sendResetPasswordEmail: async (...args) => { calls.emails.push(args); },
     },
     "../../utils/jwt": {
-      signAccessToken: () => "access",
-      signRefreshToken: () => "refresh",
+      signAccessToken: (payload) => { calls.signed.push(["access", payload]); return "access"; },
+      signRefreshToken: (payload) => { calls.signed.push(["refresh", payload]); return "refresh"; },
       setRefreshCookie() {},
       clearRefreshCookie() {},
       sha256: (v) => `sha:${v}`,
@@ -233,10 +240,33 @@ test("a successful login resets the counter", async () => {
   const res = makeRes();
   await controller.login({ body: { tz: "1", password: "real-pass" }, headers: {}, cookies: {} }, res);
   assert.equal(res.statusCode, 200);
-  assert.ok(
-    calls.updates.some(([, data]) => data.failedLoginCount === 0 && data.lockedAt === null),
-    "expected an update resetting the counter"
-  );
+  // Conditional on the account still being unlocked (Codex, 2026-11-28).
+  assert.deepEqual(calls.clears, [["1", "active"]]);
+  assert.ok(!calls.updates.some(([, data]) => data && "lockedAt" in data), "a sign-in never writes lockedAt");
+});
+
+// Codex, 2026-11-28, finding 1: another request locked the account while the
+// password was being checked; this sign-in must not undo the lock.
+test("a lock set during the password check stands: the sign-in is refused and no token is signed", async () => {
+  const user = { _id: "id-1", tz: "1", roles: [], password: FAKE_HASH, failedLoginCount: 4, lockedAt: null };
+  const { controller, calls } = loadController({ user, lockedMeanwhile: true });
+  const res = makeRes();
+  await controller.login({ body: { tz: "1", password: "real-pass" }, headers: {}, cookies: {} }, res);
+  assert.equal(res.statusCode, 423);
+  assert.equal(res.body.accessToken, undefined);
+  assert.deepEqual(calls.signed, []);
+});
+
+// Codex, 2026-11-28, finding 2: the tokens carry the credentials the password
+// was checked against, so a change during the check ends them at first use.
+test("the sign-in's tokens carry cv, the credentials it checked", async () => {
+  const changed = new Date("2026-11-20T10:00:00Z");
+  const user = { _id: "id-1", tz: "1", roles: [], password: FAKE_HASH, passwordChangedAt: changed };
+  const { controller, calls } = loadController({ user });
+  const res = makeRes();
+  await controller.login({ body: { tz: "1", password: "real-pass" }, headers: {}, cookies: {} }, res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(calls.signed.map(([kind, p]) => [kind, p.cv]), [["access", changed.getTime()], ["refresh", changed.getTime()]]);
 });
 
 test("unknown tz does not write anything", async () => {

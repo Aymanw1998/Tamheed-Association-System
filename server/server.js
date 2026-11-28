@@ -95,6 +95,9 @@ if (process.env.SERVE_CLIENT === 'true') {
   });
 }
 
+// The nasheed API takes a longer body (a whole nasheed, up to 512 KB) before
+// the site-wide 100 KB parser, which then leaves it alone (Codex, 2026-11-28).
+app.use('/api/nasheed', require('./Entities/Nasheed/Nasheed.route').nasheedJson);
 //Middleware to parse JSON requests
 app.use(express.json());
 //Cookie parser when login user the token is saved in the server and send to http client
@@ -107,7 +110,9 @@ app.use(helmet({
 app.use(mongoSanitize()); // Sanitize data for privent NoSql injection attack
 // Prevent XSS attacks. The assistant's chat message is exempt: it is sent to the
 // model and stored as typed, and only ever rendered as text (routes/ai.routes.js).
-app.use(skipFor(["/api/ai/chat"], xss()));
+// So is the nasheed API: its lines are only ever shown as text, on the site
+// and in the PDF, and "<" must stay "<" (Codex, 2026-11-28).
+app.use(skipFor(["/api/ai/chat", "/api/nasheed/*"], xss()));
 
 // Names each request and keeps its error for two minutes («الإبلاغ عن مشكلة»).
 app.use('/api', recentErrors.middleware);

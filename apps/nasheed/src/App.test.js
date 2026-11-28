@@ -88,7 +88,7 @@ test("an empty ID number or password is not sent", async () => {
 });
 
 test("a signed-in user sees the staff buttons and can sign out", async () => {
-  api.getMe.mockImplementation(() => ok({ user: { name: "منشد" } }));
+  api.getMe.mockImplementation(() => ok({ user: { name: "منشد", permissions: ["nasheeds.create", "nasheeds.delete", "nasheeds.edit", "nasheeds.purge"] } }));
   const c = await mount(<App />);
   expect(byText(c, "a", "إضافة نشيد")).toBeDefined();
   expect(byText(c, "a", "بناء قائمة")).toBeDefined();
@@ -118,4 +118,20 @@ test("the sign-in page opens under the same header with the logo", async () => {
   const c = await mount(<App />);
   expect(c.querySelector('header.wave-hero img[alt="شعار جمعية تمهيد"]')).not.toBeNull();
   expect(c.querySelector("form")).not.toBeNull();
+});
+
+// Codex, 2026-11-28, finding 3: a user who may edit but not add sees no
+// «إضافة نشيد», and /new tells him so instead of showing the form; the list
+// builder is open to anyone signed in.
+test("without nasheeds.create there is no «إضافة نشيد» and /new shows no form", async () => {
+  api.getMe.mockImplementation(() => ok({ user: { name: "محرر", permissions: ["nasheeds.edit"] } }));
+  let c = await mount(<App />);
+  expect(byText(c, "a", "إضافة نشيد")).toBeUndefined();
+  expect(byText(c, "a", "بناء قائمة")).toBeDefined();
+  await unmountAll();
+  window.history.replaceState(null, "", "/new");
+  c = await mount(<App />);
+  expect(window.location.pathname).toBe("/new");
+  expect(c.querySelector("textarea, form.edit-form, #title")).toBeNull();
+  expect(c.textContent).toContain("ليس لديك صلاحية");
 });

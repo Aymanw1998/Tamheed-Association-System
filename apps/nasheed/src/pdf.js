@@ -11,6 +11,10 @@ import NasheedLines from "./ui/NasheedLines.jsx";
 // A4 at 96 dpi; the page is drawn at this CSS size.
 export const PAGE = { width: 794, height: 1123, margin: 48 };
 const A4_MM = { width: 210, height: 297 };
+// The list's heading has no rows to split by, so it is cut: an endless pasted
+// heading drew a page taller than A4 (Codex, 2026-11-28). 100 characters at
+// the heading's size fit in a few lines.
+export const HEADING_MAX = 100;
 // What spills past A4 by less than the bottom margin is that margin's white
 // space, not a further page.
 const MARGIN_MM = (PAGE.margin / PAGE.width) * A4_MM.width;
@@ -166,7 +170,7 @@ export async function buildNasheedPdf({ heading = "", nasheeds = [] }) {
   document.body.appendChild(root);
   const react = createRoot(root);
   try {
-    flushSync(() => react.render(<Blocks heading={String(heading || "").trim()} nasheeds={nasheeds} />));
+    flushSync(() => react.render(<Blocks heading={String(heading || "").trim().slice(0, HEADING_MAX)} nasheeds={nasheeds} />));
     if (document.fonts?.ready) await document.fonts.ready;
     const pageHeight = PAGE.height - 2 * PAGE.margin;
     // Copies, cut here, so the nodes React drew are left as React drew them.

@@ -319,6 +319,8 @@ function loadController(user) {
     },
     async update(filter, patch) { calls.updates.push(patch); Object.assign(user, patch); return { success: true, result: user }; },
     async updateExisting(filter, patch) { Object.assign(user, patch); return { success: true, result: user }; },
+    // The reset after a right password (Codex, 2026-11-28): the account is unlocked here.
+    async clearFailuresIfUnlocked() { return { success: true, result: {} }; },
     async addRefreshHash(tz, hash, max, clearLegacy, device) { calls.sessions.push({ tz, hash, device }); },
     async dropRefreshHash() {},
     async keepOnlyRefreshHash() {},
@@ -464,4 +466,34 @@ test("a missing IT_SESSION_SECRET does not spend the pass or write an audit row"
   // Once the secret is back, the same pass works.
   await toIt(ctx, pass);
   assert.equal(ctx.sent.length, 1);
+});
+
+// Codex re-review, 2026-11-28 (B): a pass is bound to the credentials of the
+// session that asked for it; a password changed before it is used makes it
+// refuse, in both directions.
+test("a pass asked before a password change is refused after it, to System and to IT", async () => {
+  const ctx = setup();
+  const toSys = (await askSystemPass(ctx, "100000009")).body.pass;
+  const toItPass = (await askItPass(ctx, "100000009")).body.pass;
+  assert.equal(typeof ctx.stores.passes.docs()[0].cv, "number");
+  userOf(ctx, "100000009").passwordChangedAt = new Date(NOW + 1);
+  const sys = await toSystem(ctx, toSys);
+  assert.equal(sys.statusCode, 401);
+  assert.deepEqual(ctx.signIns, []);
+  const it = await toIt(ctx, toItPass);
+  assert.equal(it.body.message, GENERIC_LOGIN_MESSAGE, "the same answer as any refused pass");
+  assert.deepEqual(ctx.sent, [], "no code is sent for the old credentials");
+});
+
+// Codex re-review 2: a pass from before cv was stored (asked just before the
+// update) stands on the time it was asked.
+test("a pass with no cv is refused after a password change made since it was asked", async () => {
+  const ctx = setup();
+  const sys = await ctx.passes.issue("100000009", "system");
+  const it = await ctx.passes.issue("100000009", "it");
+  userOf(ctx, "100000009").passwordChangedAt = new Date(NOW + 1);
+  assert.equal((await toSystem(ctx, sys)).statusCode, 401);
+  await toIt(ctx, it);
+  assert.deepEqual(ctx.sent, []);
+  assert.deepEqual(ctx.signIns, []);
 });

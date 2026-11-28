@@ -3,6 +3,7 @@
 import Build from "./Build.jsx";
 import * as api from "../api";
 import * as pdf from "../pdf";
+import { act } from "react";
 import { mount, unmountAll, ok, flush, type, click, button, toastText } from "../testUtils";
 
 jest.mock("../api", () => ({ ...jest.requireActual("../api"), listPublic: jest.fn() }));
@@ -41,7 +42,10 @@ test("pick from the library with search, move up/down, remove; the PDF button is
   expect(button(c, "إنشاء PDF").disabled).toBe(false);
 });
 
-test("the PDF receives the nasheeds in the chosen order and the typed heading, then is shared", async () => {
+// Codex, 2026-11-28, finding 5: a phone opens the share sheet only right
+// after a tap, and drawing a long PDF takes longer. So «إنشاء PDF» only
+// makes the file; «مشاركة» and «طباعة» then act on their own tap at once.
+test("the PDF receives the nasheeds in the chosen order and the typed heading; «مشاركة» then shares it at once", async () => {
   const c = await render();
   await click(addButton(c, "يا رسول الله"));
   await click(addButton(c, "أوقدت"));
@@ -51,7 +55,30 @@ test("the PDF receives the nasheeds in the chosen order and the typed heading, t
   expect(arg.heading).toBe("حفل الختام");
   expect(arg.nasheeds.map((x) => x.title)).toEqual(["يا رسول الله", "أوقدت"]);
   expect(arg.nasheeds[0].lines).toEqual(LIST[2].lines);
+  expect(pdf.sharePdf).not.toHaveBeenCalled();
+  await click(button(c, "مشاركة"));
   expect(pdf.sharePdf).toHaveBeenCalledWith(expect.any(Blob), "أناشيد - حفل الختام.pdf");
+  await click(button(c, "طباعة"));
+  expect(pdf.printPdf).toHaveBeenCalledWith(expect.any(Blob), "أناشيد - حفل الختام.pdf");
+  expect(pdf.buildNasheedPdf).toHaveBeenCalledTimes(1);
+});
+
+test("a PDF made before the list changed is not offered: «مشاركة» goes until it is made again", async () => {
+  const c = await render();
+  await click(addButton(c, "بدر"));
+  await click(button(c, "إنشاء PDF"));
+  expect(button(c, "مشاركة")).toBeDefined();
+  await click(addButton(c, "أوقدت"));
+  expect(button(c, "مشاركة")).toBeUndefined();
+  await click(button(c, "إنشاء PDF"));
+  await type(c.querySelector("#heading"), "ب");
+  expect(button(c, "مشاركة")).toBeUndefined();
+});
+
+// Codex, 2026-11-28, finding 7: an endless heading drew a page taller than A4.
+test("the heading is limited in length", async () => {
+  const c = await render();
+  expect(Number(c.querySelector("#heading").maxLength)).toBe(pdf.HEADING_MAX);
 });
 
 test("a nasheed deleted meanwhile still prints from the lines already loaded", async () => {
@@ -66,11 +93,12 @@ test("a nasheed deleted meanwhile still prints from the lines already loaded", a
 test("share cancelled shows nothing; a download says where the file went", async () => {
   const c = await render();
   await click(addButton(c, "بدر"));
-  pdf.sharePdf.mockImplementation(async () => "cancelled");
   await click(button(c, "إنشاء PDF"));
+  pdf.sharePdf.mockImplementation(async () => "cancelled");
+  await click(button(c, "مشاركة"));
   expect(toastText()).toBe("");
   pdf.sharePdf.mockImplementation(async () => "downloaded");
-  await click(button(c, "إنشاء PDF"));
+  await click(button(c, "مشاركة"));
   expect(toastText()).toContain("نُزّل ملف PDF");
 });
 
@@ -90,4 +118,17 @@ test("leaving the screen and coming back starts an empty list (nothing stored)",
   c = await render();
   expect(picked(c)).toEqual([]);
   expect(window.localStorage.length).toBe(0);
+});
+
+// Codex re-review, 2026-11-28 (D): the list changed while its PDF was being
+// made; the older PDF must not be offered as ready.
+test("a change made while the PDF is being made drops that PDF", async () => {
+  let finish;
+  pdf.buildNasheedPdf.mockImplementation(() => new Promise((resolve) => { finish = () => resolve(new Blob(["%PDF"])); }));
+  const c = await render();
+  await click(addButton(c, "بدر"));
+  await click(button(c, "إنشاء PDF"));
+  await click(addButton(c, "أوقدت"));
+  await act(async () => { finish(); });
+  expect(button(c, "مشاركة")).toBeUndefined();
 });

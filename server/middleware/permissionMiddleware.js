@@ -35,7 +35,8 @@ function createLoadActor({ findActiveUserByTz, systemTz, allowPasswordChange = f
       if (!user) return res.status(401).json({ code: "NO_ACTIVE" });
       // Signed before the last password change, recovery or admin sign-out, or
       // its device was signed out from "my devices": that session ended.
-      if (tokenIsStale(req.user?.iat, user) || sessionEnded(req.user?.sid, user)) {
+      // cv: the credentials the sign-in checked (Codex, 2026-11-28).
+      if (tokenIsStale(req.user?.iat, user, req.user?.cv) || sessionEnded(req.user?.sid, user)) {
         return res.status(401).json({ code: "TOKEN_STALE", message: "انتهت الجلسة، سجّل الدخول من جديد" });
       }
 

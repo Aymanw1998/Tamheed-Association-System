@@ -6,8 +6,8 @@ const { sha256 } = require("../../utils/jwt");
 const { generateOtp6 } = require("../../utils/otp");
 const sendEmail = require("../../utils/sendEmail");
 const { isSystemTz, hasRealEmail, resolveRole } = require("../../utils/permissions");
-const { isLocked, afterSuccess } = require("../../utils/loginLockout");
-const { mustChangePassword, isUsableSystemEmail, newPasswordProblem } = require("../../utils/systemPassword");
+const { isLocked } = require("../../utils/loginLockout");
+const { mustChangePassword, isUsableSystemEmail, newPasswordProblem, credentialStamp } = require("../../utils/systemPassword");
 const { audit: defaultAudit } = require("../../utils/audit");
 const { logWithSource } = require("../../middleware/logger");
 const {
@@ -62,7 +62,9 @@ function createItAuth(deps = {}) {
     codes = ItLoginCodeModelDef,
     verifyPassword = (user, room, password) => userController().verifyPasswordAndMaybeUpgrade(user, room, password),
     countFailure = (req, user, room, isSystem) => userController().countFailedSignIn(req, user, room, isSystem),
-    clearFailures = (user) => (users || defaultUsers()).update({ tz: user.tz }, afterSuccess(), "active"),
+    // True while the account is still unlocked: the reset never undoes a lock
+    // set by another request during the password check (Codex, 2026-11-28).
+    clearFailures = async (user) => Boolean((await (users || defaultUsers()).clearFailuresIfUnlocked(user.tz, "active"))?.result),
     sendCode = sendEmail.sendItLoginCodeEmail,
     sendAlert = sendEmail.sendSystemAdminEmail,
     audit = defaultAudit,
@@ -90,8 +92,10 @@ function createItAuth(deps = {}) {
   };
 
   // iat is set from now() (not the system clock), like every other time here.
-  const startSession = (res, tz, key) => {
-    const token = jwt.sign({ sub: String(tz), typ: IT_SESSION_TYP, iat: Math.floor(now() / 1000) }, key, {
+  // cv: the credentials the sign-in checked (utils/systemPassword); any change
+  // since ends the session at its first use.
+  const startSession = (res, tz, key, cv) => {
+    const token = jwt.sign({ sub: String(tz), typ: IT_SESSION_TYP, iat: Math.floor(now() / 1000), cv }, key, {
       algorithm: "HS256",
       expiresIn: Math.floor(IT_SESSION_MS / 1000),
     });
@@ -110,7 +114,8 @@ function createItAuth(deps = {}) {
   // one-time pass from the everyday app (sitePass.js): sends a code only when
   // every gate allows. Returns "sent", or the reason no code was sent (a key
   // of LOGIN_REFUSALS).
-  const sendCodeAfterPassword = async (user, isSystem) => {
+  // cv: the credentials checked at the password step, kept with the code.
+  const sendCodeAfterPassword = async (user, isSystem, cv = credentialStamp(user)) => {
     // The system account's first (or recovered) password is changed through
     // the everyday sign-in first. A new IT user's temporary password is
     // changed on the IT site, right after this code (changePassword below).
@@ -133,6 +138,7 @@ function createItAuth(deps = {}) {
       codeHash: sha256(code),
       expiresAt: new Date(now() + CODE_TTL_MS),
       attempts,
+      cv,
     });
     // Not awaited: SMTP must not delay or change the answer.
     Promise.resolve()
@@ -159,14 +165,16 @@ function createItAuth(deps = {}) {
       // A locked account is refused before the password is even checked.
       if (isLocked(user, { isSystem })) return refuse("LOCKED");
 
+      // Read before the check: a change during it cancels the code (cv).
+      const cv = credentialStamp(user);
       const { ok } = await verifyPassword(user, "active", password);
       if (!ok) {
         await countFailure(req, user, "active", isSystem);
         return refuse("BAD_LOGIN");
       }
-      if (Number(user.failedLoginCount) > 0) await clearFailures(user);
+      if (!(await clearFailures(user))) return refuse("LOCKED");
 
-      const outcome = await sendCodeAfterPassword(user, isSystem);
+      const outcome = await sendCodeAfterPassword(user, isSystem, cv);
       if (outcome !== "sent") return refuse(outcome);
       return res.json({ ok: true, message: CODE_SENT_MESSAGE });
     } catch (err) {
@@ -177,10 +185,14 @@ function createItAuth(deps = {}) {
 
   // The password step done another way (a one-time pass): the same gates and
   // the same code as login. Throws when IT_SESSION_SECRET is missing.
-  const sendCodeWithoutPassword = async (tz) => {
+  // cv: the credentials of the session that asked for the pass; a password
+  // changed since sends no code (Codex, 2026-11-28).
+  const sendCodeWithoutPassword = async (tz, cv) => {
     itSecret();
     const found = await signInUser(String(tz ?? "").trim());
-    if (found) await sendCodeAfterPassword(found.user, found.isSystem);
+    if (!found) return;
+    if (typeof cv === "number" && credentialStamp(found.user) > cv) return;
+    await sendCodeAfterPassword(found.user, found.isSystem, typeof cv === "number" ? cv : undefined);
   };
 
   // The last step of every IT sign-in (the email code, a passkey): the user
@@ -188,14 +200,18 @@ function createItAuth(deps = {}) {
   // password is changed on the everyday site first). Sets the IT cookie and,
   // for the system account, sends the alert and writes the audit row. False
   // when the sign-in may not finish.
-  const completeSignIn = async (req, res, tz, { needsFreshPassword = false } = {}) => {
+  // cv: the credentials the password step checked (the code's row); newer
+  // ones mean the password changed since, and the sign-in may not finish.
+  const completeSignIn = async (req, res, tz, { needsFreshPassword = false, cv } = {}) => {
     const key = itSecret();
     const user = await findActiveUser(String(tz ?? "").trim());
     const isSystem = Boolean(user) && isSystemTz(String(user.tz || ""), systemTz());
     if (!user || !mayUseIt(user, isSystem) || isLocked(user, { isSystem })) return false;
     if (needsFreshPassword && mustChangePassword(user, { isSystem, now: new Date(now()) })) return false;
+    const checked = typeof cv === "number" && Number.isFinite(cv) ? cv : credentialStamp(user);
+    if (credentialStamp(user) > checked) return false;
 
-    startSession(res, user.tz, key);
+    startSession(res, user.tz, key, checked);
     if (isSystem) {
       // Not awaited: a failed alert must not fail the sign-in.
       const to = mailboxOf(user, true);
@@ -240,7 +256,7 @@ function createItAuth(deps = {}) {
       if (Number(used?.result?.deletedCount) !== 1) return bad();
 
       // Read again: a block or removal since the code was sent wins.
-      if (!(await completeSignIn(req, res, tz))) return bad();
+      if (!(await completeSignIn(req, res, tz, { cv: stored.cv == null ? undefined : Number(stored.cv) }))) return bad();
       return res.json({ ok: true });
     } catch (err) {
       log("It.verify", err);
@@ -260,13 +276,14 @@ function createItAuth(deps = {}) {
       const problem = newPasswordProblem(newPassword);
       if (problem) return res.status(400).json({ ok: false, code: problem });
       const key = itSecret();
+      const passwordChangedAt = new Date(now());
       await (users || defaultUsers()).update({ tz: user.tz }, {
         password: encryptPassword(newPassword),
-        passwordChangedAt: new Date(now()),
+        passwordChangedAt,
         mustChangePassword: false,
       }, "active");
       await audit.record(req, { module: "users", action: "password_change", targetType: "user", targetId: user.tz });
-      startSession(res, user.tz, key);
+      startSession(res, user.tz, key, credentialStamp({ ...user, passwordChangedAt }));
       return res.json({ ok: true });
     } catch (err) {
       log("It.changePassword", err);

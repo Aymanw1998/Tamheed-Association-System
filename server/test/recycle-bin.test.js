@@ -176,7 +176,7 @@ test("a student row outside the actor's students can be neither seen, restored n
 });
 
 /* ---------- owner, 2026-11-27: nasheeds in the bin ---------- */
-test("a nasheed goes to the bin and is listed and restored only for a nasheeds.manage holder", async () => {
+test("a nasheed goes to the bin and is listed and restored only for a nasheeds.delete holder", async () => {
   const model = memoryModel();
   const calls = [];
   const hooks = { nasheed: { async restore(entry) { calls.push(entry.refId); return { ok: true }; }, async purge() { return { failed: 0 }; } } };
@@ -193,10 +193,21 @@ test("a nasheed goes to the bin and is listed and restored only for a nasheeds.m
   assert.equal(refused.statusCode, 404);
 
   const shown = makeRes();
-  await controller.list(actor("nasheeds.manage"), shown);
+  await controller.list(actor("nasheeds.delete"), shown);
   assert.deepEqual(shown.body.items.map((i) => i.label), ["أوقدت"]);
+  // Codex, 2026-11-28: deleting does not include purging for good.
+  assert.deepEqual(shown.body.items.map((i) => i.canPurge), [false]);
+  const noPurgeKey = makeRes();
+  await controller.purge({ ...actor("nasheeds.delete"), params: { id } }, noPurgeKey);
+  assert.equal(noPurgeKey.statusCode, 403);
+  const editOnly = makeRes();
+  await controller.list(actor("nasheeds.edit"), editOnly);
+  assert.deepEqual(editOnly.body.items, []);
+  const withPurge = makeRes();
+  await controller.list(actor("nasheeds.delete", "nasheeds.purge"), withPurge);
+  assert.deepEqual(withPurge.body.items.map((i) => i.canPurge), [true]);
   const restored = makeRes();
-  await controller.restore({ ...actor("nasheeds.manage"), params: { id } }, restored);
+  await controller.restore({ ...actor("nasheeds.delete"), params: { id } }, restored);
   assert.equal(restored.statusCode, 200);
   assert.deepEqual(calls, ["n1"]);
   assert.equal(audit.find({ module: "nasheeds", action: "restore" }).length, 1);

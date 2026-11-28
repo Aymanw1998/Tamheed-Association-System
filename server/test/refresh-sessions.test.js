@@ -12,6 +12,8 @@ const {
 function fakeModel(user) {
   return {
     user,
+    // The reset after a right password (Codex, 2026-11-28): the account is unlocked here.
+    async clearFailuresIfUnlocked() { return { success: true, result: {} }; },
     async addRefreshHash(tz, hash, max, clearLegacy, device) {
       assert.equal(tz, user.tz);
       user.refreshHashes = [...(user.refreshHashes || []), hash].slice(-max);

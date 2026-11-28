@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "../api";
 import { Link } from "../router.jsx";
-import { useSession } from "../session.jsx";
+import { can, useSession } from "../session.jsx";
 import { byTitle, matches } from "../arabic";
 
 // Every nasheed, A–Z, with a search over the title and every line (owner,
@@ -29,7 +29,7 @@ export default function Library() {
         <h1>الأناشيد</h1>
         {user && (
           <div className="row">
-            <Link to="/new" className="button primary">إضافة نشيد</Link>
+            {can(user, "nasheeds.create") && <Link to="/new" className="button primary">إضافة نشيد</Link>}
             <Link to="/build" className="button">بناء قائمة</Link>
           </div>
         )}

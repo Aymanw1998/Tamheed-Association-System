@@ -23,6 +23,8 @@ function world(storage = {}) {
     },
     async update(filter, patch) { Object.assign(user, patch); return { success: true, result: user }; },
     async updateExisting(filter, patch) { Object.assign(user, patch); return { success: true, result: user }; },
+    // The reset after a right password (Codex, 2026-11-28): the account is unlocked here.
+    async clearFailuresIfUnlocked() { return { success: true, result: {} }; },
     async addRefreshHash(tz, hash, max, clearLegacy, device) {
       user.refreshHashes = [...(user.refreshHashes || []), hash].slice(-max);
       if (device) user.deviceTokens = [...(user.deviceTokens || []), device].slice(-max);

@@ -6,7 +6,8 @@ const { logWithSource } = require("../../middleware/logger");
 
 // The nasheed site's API (owner, 2026-11-27), only on NASHEED_HOST.
 // Guests read: the list and one nasheed, title and lines only. Adding,
-// editing, deleting and the undo need the nasheed session (nasheeds.manage).
+// editing, deleting and the undo need the nasheed session and each its own
+// key: nasheeds.create, .edit, .delete (Codex, 2026-11-28).
 // Nothing is cached, and search engines are asked not to list the site.
 const publicView = (n) => ({ _id: n._id, title: n.title, lines: n.lines, updatedAt: n.updatedAt });
 
@@ -14,6 +15,12 @@ const publicView = (n) => ({ _id: n._id, title: n.title, lines: n.lines, updated
 // thirty phones open page after page, and still stops a scraper.
 const limitPublic = rateLimit({ windowMs: 60 * 1000, max: 600, scope: "nasheed-public" });
 const limitLogin = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, scope: "nasheed-login" });
+
+// The longest nasheed the service accepts (300 lines, 200 characters a half,
+// Arabic with tashkeel at two bytes a letter) is about 250 KB of JSON, past
+// the site-wide 100 KB (Codex, 2026-11-28). Mounted on /api/nasheed before
+// the site-wide parser, which then leaves the parsed body alone.
+const nasheedJson = express.json({ limit: "512kb" });
 
 const SERVER_ERROR = "حدث خطأ غير متوقع، حاول مرة أخرى";
 const NOT_IN_BIN = { ok: false, code: "NOT_FOUND", message: "النشيد غير موجود في سلة المحذوفات" };
@@ -43,15 +50,15 @@ function createNasheedRouter({ library, bin, auth, requireNasheed, audit }) {
   router.post("/logout", auth.logout);
   router.get("/me", requireNasheed, auth.me);
 
-  // requireNasheed already refuses anyone without the key; the explicit guard
-  // keeps every write visible to test/route-guards.test.js.
-  router.post("/", requireNasheed, requirePermission("nasheeds.manage"), handle(async (req) => ({ nasheed: await library().create(req.body || {}, req) })));
-  router.put("/:id", requireNasheed, requirePermission("nasheeds.manage"), handle(async (req) => ({ nasheed: await library().update(req.params.id, req.body || {}, req) })));
-  router.delete("/:id", requireNasheed, requirePermission("nasheeds.manage"), handle((req) => library().remove(req.params.id, req)));
+  // requireNasheed lets in anyone holding one of the keys; each write checks
+  // its own here (and stays visible to test/route-guards.test.js).
+  router.post("/", requireNasheed, requirePermission("nasheeds.create"), handle(async (req) => ({ nasheed: await library().create(req.body || {}, req) })));
+  router.put("/:id", requireNasheed, requirePermission("nasheeds.edit"), handle(async (req) => ({ nasheed: await library().update(req.params.id, req.body || {}, req) })));
+  router.delete("/:id", requireNasheed, requirePermission("nasheeds.delete"), handle((req) => library().remove(req.params.id, req)));
 
   // The «تراجع» right after a delete; older ones are restored from
   // «سلة المحذوفات» in the main system.
-  router.post("/restore/:trashId", requireNasheed, requirePermission("nasheeds.manage"), async (req, res) => {
+  router.post("/restore/:trashId", requireNasheed, requirePermission("nasheeds.delete"), async (req, res) => {
     try {
       const entry = await bin().get(req.params.trashId);
       if (!entry || entry.kind !== "nasheed") return res.status(404).json(NOT_IN_BIN);
@@ -82,4 +89,4 @@ function defaultRouter() {
   });
 }
 
-module.exports = { createNasheedRouter, defaultRouter };
+module.exports = { createNasheedRouter, defaultRouter, nasheedJson };

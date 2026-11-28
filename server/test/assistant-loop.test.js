@@ -800,5 +800,6 @@ test("POST /chat: the message reaches the model and storage as typed, not HTML-e
     assert.notEqual(echo.v, "<b>", "every other route is still cleaned");
   } finally { server.close(); }
   const source = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "server.js"), "utf8");
-  assert.match(source, /skipFor\(\[\s*["']\/api\/ai\/chat["']\s*\],\s*xss\(\)\)/, "server.js mounts xss-clean through skipFor");
+  // The list may name more paths (the nasheed API, 2026-11-28).
+  assert.match(source, /skipFor\(\[\s*["']\/api\/ai\/chat["'][^\]]*\],\s*xss\(\)\)/, "server.js mounts xss-clean through skipFor");
 });

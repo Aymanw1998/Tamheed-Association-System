@@ -32,6 +32,11 @@ export function SessionProvider({ children }) {
 
 export const useSession = () => useContext(SessionContext);
 
+// May this user do it (Codex, 2026-11-28): one key per operation,
+// nasheeds.create, .edit, .delete, .purge, as /me and the sign-in name them.
+// Only hides buttons: the server checks each write.
+export const can = (user, key) => Array.isArray(user?.permissions) && user.permissions.includes(key);
+
 // The sign-in address that comes back here afterwards.
 export const loginPath = (back) => `/login?next=${encodeURIComponent(back || "/")}`;
 
@@ -42,12 +47,22 @@ export function safeNext(value) {
 }
 
 // A staff-only screen: a guest is sent to the sign-in, and nothing is shown.
-export function StaffOnly({ children }) {
+// need: the key the screen's work needs; without it the screen says so.
+export function StaffOnly({ need, children }) {
   const { user, loading } = useSession();
   const path = usePath();
   useEffect(() => {
     if (!loading && !user) navigate(loginPath(path));
   }, [loading, user, path]);
   if (loading) return <p className="center muted">جارٍ التحميل…</p>;
-  return user ? children : null;
+  if (!user) return null;
+  if (need && !can(user, need)) {
+    return (
+      <section className="page">
+        <p role="alert" className="error">ليس لديك صلاحية لهذا العمل.</p>
+        <a href="/" onClick={(e) => { e.preventDefault(); navigate("/"); }}>كل الأناشيد</a>
+      </section>
+    );
+  }
+  return children;
 }

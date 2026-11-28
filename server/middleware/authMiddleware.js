@@ -24,8 +24,9 @@ const createRequireAuth = ({ allowPasswordChange = false } = {}) => (req, res, n
     }
     // ملاحظة عربية
     // iat lets loadActor and getme refuse a token older than the password;
-    // sid, a token of a device signed out from "my devices".
-    req.user = { id: payload.id, tz: payload.tz, roles: payload.roles, iat: payload.iat, ...(payload.sid ? { sid: payload.sid } : {}), ...(payload.strong === true ? { strong: true } : {}), ...(payload.scope ? { scope: payload.scope } : {}) };
+    // sid, a token of a device signed out from "my devices"; cv, the credentials
+    // the sign-in checked (Codex, 2026-11-28).
+    req.user = { id: payload.id, tz: payload.tz, roles: payload.roles, iat: payload.iat, ...(typeof payload.cv === 'number' ? { cv: payload.cv } : {}), ...(payload.sid ? { sid: payload.sid } : {}), ...(payload.strong === true ? { strong: true } : {}), ...(payload.scope ? { scope: payload.scope } : {}) };
     next();                                          // ملاحظة عربية
   } catch (err) {
     if (err.name === 'TokenExpiredError') {

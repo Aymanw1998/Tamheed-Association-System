@@ -6,6 +6,7 @@ const crypto = require("crypto");
 const { SitePassModelDef } = require("./SitePass.model");
 const { sha256 } = require("../../utils/jwt");
 const { isSystemTz } = require("../../utils/permissions");
+const { credentialStamp } = require("../../utils/systemPassword");
 const { mayUseIt, itSecret } = require("../../middleware/requireIt");
 const { audit: defaultAudit } = require("../../utils/audit");
 const { logWithSource } = require("../../middleware/logger");
@@ -23,8 +24,8 @@ const SERVER_ERROR = { ok: false, message: "حدث خطأ غير متوقع، ح
 const rows = (r) => (r?.success && Array.isArray(r.result) ? r.result : []);
 
 // Loaded on first use, so requiring this file does not pull in the controller.
-const defaultSignInEveryday = (req, res, user, room) =>
-  require("../User/User.controller").signInWithoutPassword(req, res, user, room);
+const defaultSignInEveryday = (req, res, user, room, opts) =>
+  require("../User/User.controller").signInWithoutPassword(req, res, user, room, opts);
 const defaultUsers = () => require("../User/User.model").UserModelDef;
 
 // Dependencies are injectable so the flow can be tested without a database.
@@ -41,15 +42,17 @@ function createSitePasses(deps = {}) {
     now = () => Date.now(),
   } = deps;
 
-  const issue = async (tz, to) => {
+  // cv: the credentials of the session that asks (Codex, 2026-11-28); a
+  // password changed before the pass is used makes it refuse.
+  const issue = async (tz, to, cv) => {
     const pass = makePass();
-    await passes.create({ hash: sha256(pass), tz: String(tz), to, expiresAt: new Date(now() + PASS_TTL_MS) });
+    await passes.create({ hash: sha256(pass), tz: String(tz), to, expiresAt: new Date(now() + PASS_TTL_MS), ...(typeof cv === "number" ? { cv } : {}) });
     return pass;
   };
 
-  // The user's tz, or null. Any pass shown is spent, also one shown to the
-  // wrong site; only the request whose delete removed it may use it.
-  const use = async (pass, to) => {
+  // { tz, cv } of the pass, or null. Any pass shown is spent, also one shown to
+  // the wrong site; only the request whose delete removed it may use it.
+  const take = async (pass, to) => {
     if (typeof pass !== "string" || !pass) return null;
     const hash = sha256(pass);
     const row = rows(await passes.get({ hash }))[0];
@@ -57,8 +60,12 @@ function createSitePasses(deps = {}) {
     const used = await passes.delete({ hash });
     if (Number(used?.result?.deletedCount) !== 1) return null;
     if (row.to !== to || new Date(row.expiresAt).getTime() <= now()) return null;
-    return String(row.tz);
+    // A pass from before cv stands on the time it was asked.
+    const asked = new Date(row.expiresAt).getTime() - PASS_TTL_MS;
+    return { tz: String(row.tz), cv: typeof row.cv === "number" ? row.cv : asked };
   };
+  // The user's tz, or null.
+  const use = async (pass, to) => (await take(pass, to))?.tz ?? null;
 
   const findActiveUser = async (tz) => {
     const found = rows(await (users || defaultUsers()).get({ tz }, "active"));
@@ -80,7 +87,7 @@ function createSitePasses(deps = {}) {
     try {
       const { tz, isSystem, user } = req.actor || {};
       if (!tz || !hasBothSides(user, isSystem === true)) return res.status(403).json(FORBIDDEN);
-      return res.json({ ok: true, pass: await issue(tz, TO_IT) });
+      return res.json({ ok: true, pass: await issue(tz, TO_IT, credentialStamp(user)) });
     } catch (err) {
       log("SitePass.itPass", err);
       return res.status(500).json(SERVER_ERROR);
@@ -92,7 +99,7 @@ function createSitePasses(deps = {}) {
     try {
       const { tz, isSystem, user } = req.actor || {};
       if (!tz || !hasBothSides(user, isSystem === true)) return res.status(403).json(FORBIDDEN);
-      return res.json({ ok: true, pass: await issue(tz, TO_SYSTEM) });
+      return res.json({ ok: true, pass: await issue(tz, TO_SYSTEM, credentialStamp(user)) });
     } catch (err) {
       log("SitePass.systemPass", err);
       return res.status(500).json(SERVER_ERROR);
@@ -108,10 +115,11 @@ function createSitePasses(deps = {}) {
     try {
       // Fails closed before the pass is spent or a use is audited.
       itSecret();
-      const tz = await use(req.body?.pass, TO_IT);
-      if (!tz) return generic();
+      const taken = await take(req.body?.pass, TO_IT);
+      if (!taken) return generic();
+      const { tz, cv } = taken;
       await recordUse(req, tz, "pass_to_it");
-      await itAuth.sendCodeWithoutPassword(tz);
+      await itAuth.sendCodeWithoutPassword(tz, cv);
       return generic({ tz });
     } catch (err) {
       log("SitePass.loginToIt", err);
@@ -123,12 +131,14 @@ function createSitePasses(deps = {}) {
   // everyday sign-in answer, as after a password login.
   const loginToSystem = async (req, res) => {
     try {
-      const tz = await use(req.body?.pass, TO_SYSTEM);
-      if (!tz) return res.status(401).json(BAD_PASS);
-      const user = await findActiveUser(tz);
+      const taken = await take(req.body?.pass, TO_SYSTEM);
+      if (!taken) return res.status(401).json(BAD_PASS);
+      const user = await findActiveUser(taken.tz);
       if (!user) return res.status(401).json(BAD_PASS);
-      await recordUse(req, tz, "pass_to_system");
-      return await signInEveryday(req, res, user, "active");
+      // The password changed after the pass was asked for.
+      if (typeof taken.cv === "number" && credentialStamp(user) > taken.cv) return res.status(401).json(BAD_PASS);
+      await recordUse(req, taken.tz, "pass_to_system");
+      return await signInEveryday(req, res, user, "active", typeof taken.cv === "number" ? { cv: taken.cv } : {});
     } catch (err) {
       log("SitePass.loginToSystem", err);
       return res.status(500).json(SERVER_ERROR);

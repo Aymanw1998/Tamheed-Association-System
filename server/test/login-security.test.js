@@ -25,6 +25,8 @@ function loadController(storedPassword = FAKE_HASH, extra = {}, audit = auditStu
           if (filter.tz === "1" || filter._id === "1") return { success: true, result: [user] };
           return { success: true, result: [] };
         },
+        // The reset after a right password (Codex, 2026-11-28): the account is unlocked here.
+        async clearFailuresIfUnlocked() { return { success: true, result: {} }; },
         async addRefreshHash() { return { success: true }; },
         async dropRefreshHash() { return { success: true }; },
         async update() { return { success: true }; },

@@ -87,7 +87,8 @@ function setup({ users } = {}) {
     codes: stores.codes,
     verifyPassword: async (user, room, password) => { checked.push(user.tz); return { ok: password === user.pw }; },
     countFailure: async (req, user, room, isSystem) => { failures.push({ tz: user.tz, room, isSystem }); },
-    clearFailures: async () => {},
+    // True: the account was still unlocked when the count was reset.
+    clearFailures: async () => true,
     sendCode: async (to, code) => { sent.push({ to, code }); },
     sendAlert: async (to, mail) => { alerts.push({ to, mail }); },
     audit: { record: async (req, row) => { audits.push({ req, row }); } },
@@ -476,4 +477,52 @@ test("a new IT user with a temporary password still gets the code (he changes it
   user.mustChangePassword = true;
   await login(ctx.auth, "100000009", PASSWORD);
   assert.deepEqual(ctx.sent, [{ to: "it.one@example.com", code: "123456" }]);
+});
+
+// Codex, 2026-11-28, finding 1: a lock set by another request while the
+// password was being checked stands; no code is sent.
+test("a lock set during the password check is kept: LOCKED and no code", async () => {
+  const ctx = setup();
+  ctx.deps.clearFailures = async () => false;
+  const auth = createItAuth(ctx.deps);
+  const r = await login(auth, "100000009", PASSWORD);
+  assert.deepEqual(r.body, refused("LOCKED"));
+  assert.equal(ctx.sent.length, 0);
+});
+
+// Codex, 2026-11-28, finding 2: the password changed after the password step
+// (here in the same second): the code sent for the old password no longer
+// opens a session.
+test("a password changed between the password and the code: the code is refused and no cookie is set", async () => {
+  const ctx = setup();
+  assert.deepEqual((await login(ctx.auth, "100000009", PASSWORD)).body, SENT);
+  ctx.stores.users.docs().find((d) => d.tz === "100000009").passwordChangedAt = new Date(ctx.clock.t);
+  const r = await verify(ctx.auth, "100000009", "123456");
+  assert.equal(r.statusCode, 400);
+  assert.equal(r.cookies.length, 0);
+});
+
+test("the IT cookie carries the credentials it was checked against: a change in the same second ends it", async () => {
+  const ctx = setup();
+  await login(ctx.auth, "100000009", PASSWORD);
+  const r = await verify(ctx.auth, "100000009", "123456");
+  const cookie = r.cookies.find((c) => c.name === IT_COOKIE).value;
+  assert.equal(typeof jwt.decode(cookie).cv, "number");
+  assert.equal((await runRequireIt(ctx.requireIt, { cookie })).nexted, true);
+  ctx.stores.users.docs().find((d) => d.tz === "100000009").passwordChangedAt = new Date(Date.now());
+  assert.equal((await runRequireIt(ctx.requireIt, { cookie })).nexted, false);
+});
+
+// Codex re-review 2, 2026-11-28: the last step of a passkey sign-in (no cv
+// passed) gives a cookie that requireIt accepts, and a later password change
+// ends it.
+test("the passkey's last step gives an IT cookie requireIt accepts, until the password changes", async () => {
+  const ctx = setup();
+  const r = res();
+  assert.equal(await ctx.auth.completeSignIn({ ip: "203.0.113.5" }, r, "100000009", { needsFreshPassword: true }), true);
+  const cookie = r.cookies.find((c) => c.name === IT_COOKIE).value;
+  assert.equal(typeof jwt.decode(cookie).cv, "number");
+  assert.equal((await runRequireIt(ctx.requireIt, { cookie })).nexted, true);
+  ctx.stores.users.docs().find((d) => d.tz === "100000009").passwordChangedAt = new Date(Date.now());
+  assert.equal((await runRequireIt(ctx.requireIt, { cookie })).nexted, false);
 });

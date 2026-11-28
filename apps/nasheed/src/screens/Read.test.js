@@ -33,9 +33,23 @@ test("a guest sees no edit or delete on the read page; staff do", async () => {
   expect(byText(c, "button", "حذف")).toBeUndefined();
   await unmountAll();
 
-  api.getMe.mockImplementation(() => ok({ user: { name: "منشد" } }));
+  api.getMe.mockImplementation(() => ok({ user: { name: "منشد", permissions: ["nasheeds.create", "nasheeds.delete", "nasheeds.edit", "nasheeds.purge"] } }));
   c = await render();
   expect(byText(c, "a", "تعديل").getAttribute("href")).toBe(`/n/${ID}/edit`);
+  expect(byText(c, "button", "حذف")).toBeDefined();
+});
+
+// Codex, 2026-11-28, finding 3: one key per operation; each button shows only
+// for its key (the server checks each write as well).
+test("a user who may only edit sees «تعديل» and no «حذف»; one who may only delete the opposite", async () => {
+  api.getMe.mockImplementation(() => ok({ user: { name: "محرر", permissions: ["nasheeds.edit"] } }));
+  let c = await render();
+  expect(byText(c, "a", "تعديل")).toBeDefined();
+  expect(byText(c, "button", "حذف")).toBeUndefined();
+  await unmountAll();
+  api.getMe.mockImplementation(() => ok({ user: { name: "حاذف", permissions: ["nasheeds.delete"] } }));
+  c = await render();
+  expect(byText(c, "a", "تعديل")).toBeUndefined();
   expect(byText(c, "button", "حذف")).toBeDefined();
 });
 

@@ -58,6 +58,7 @@ const {
   RECOVERY_MIN_FAILURES,
   mustChangePassword,
   tokenIsStale,
+  credentialStamp,
   recoveryCoolingDown,
   newPasswordProblem,
   passwordProblemMessage,
@@ -302,9 +303,11 @@ const staleResponse = (res) =>
   res.status(401).json({ code: "TOKEN_STALE", message: "انتهت الجلسة، سجّل الدخول من جديد" });
 
 // A full session (access token + refresh cookie) for a user in the active room.
-async function issueSession(res, user, req) {
+// cv: the credentials this session stands on (Codex, 2026-11-28); after a
+// password change, that change's own stamp, so a later reset ends it.
+async function issueSession(res, user, req, cv = credentialStamp(user)) {
   const sid = newSessionId();
-  const claims = { id: user._id?.toString?.() || String(user._id || ""), tz: user.tz, roles: user.roles || [], room: "active", sid , ...(isHiddenUser(user) && { strong: true }) };
+  const claims = { id: user._id?.toString?.() || String(user._id || ""), tz: user.tz, roles: user.roles || [], room: "active", sid, cv, ...(isHiddenUser(user) && { strong: true }) };
   const accessToken = signAccessToken(claims);
   const refreshToken = signRefreshToken(claims);
   await startSession(UserModelDef, user.tz, sha256(refreshToken), { sid, label: deviceLabel(req?.headers?.["user-agent"]) });
@@ -1133,7 +1136,18 @@ const register = async (req, res) => {
 /* ================= finishSignIn ================= */
 // The everyday sign-in answer once the password step is done: by the password
 // (login) or by a one-time pass from the IT site (signInWithoutPassword).
-const finishSignIn = async (req, res, user, room, isSystem) => {
+//
+// cv (Codex, 2026-11-28): the credentials the password step checked
+// (utils/systemPassword credentialStamp, read before the check). Every token
+// carries it, so a password changed during the check ends the session at its
+// first use. Without one (a code or passkey step) the account as read now.
+// The failure count is reset only while the account is still unlocked: a lock
+// set by another request meanwhile stands and the sign-in is refused.
+const finishSignIn = async (req, res, user, room, isSystem, { cv } = {}) => {
+  const checked = typeof cv === "number" && Number.isFinite(cv) ? cv : credentialStamp(user);
+  const cleared = await UserModelDef.clearFailuresIfUnlocked(user.tz, "active");
+  if (!cleared?.result) return lockedResponse(res);
+
   // Expired system password: a short token that only change-password
   // accepts, no refresh cookie, and any older refresh token is revoked.
   if (mustChangePassword(user, { isSystem, now: new Date() })) {
@@ -1143,8 +1157,9 @@ const finishSignIn = async (req, res, user, room, isSystem) => {
       roles: user.roles || [],
       room,
       scope: PASSWORD_CHANGE_SCOPE,
+      cv: checked,
     }, { expiresInSec: PASSWORD_CHANGE_TOKEN_TTL_SEC });
-    await UserModelDef.update({ tz: user.tz }, { ...endAllSessions(), ...afterSuccess() }, "active");
+    await UserModelDef.update({ tz: user.tz }, endAllSessions(), "active");
     return res.status(200).json({ ok: true, mustChangePassword: true, accessToken: scopedToken });
   }
 
@@ -1156,6 +1171,7 @@ const finishSignIn = async (req, res, user, room, isSystem) => {
     roles: user.roles || [],
     room,
     sid,
+    cv: checked,
     ...(isHiddenUser(user) && { strong: true }),
   });
 
@@ -1165,19 +1181,15 @@ const finishSignIn = async (req, res, user, room, isSystem) => {
     roles: user.roles || [],
     room,
     sid,
+    cv: checked,
     ...(isHiddenUser(user) && { strong: true }),
   });
   
   const normalizedStorageFolder = user.storageFolder || buildUserStorageFolder(user);
 
-  await UserModelDef.update(
-    { tz: user.tz },
-    {
-      ...afterSuccess(),
-      ...(user.storageFolder ? {} : { storageFolder: normalizedStorageFolder }),
-    },
-    "active"
-  );
+  if (!user.storageFolder) {
+    await UserModelDef.update({ tz: user.tz }, { storageFolder: normalizedStorageFolder }, "active");
+  }
   // One more signed-in device; the account's other sessions keep working.
   await startSession(UserModelDef, user.tz, sha256(refreshToken), { sid, label: deviceLabel(req.headers?.["user-agent"]) });
 
@@ -1199,11 +1211,12 @@ const finishSignIn = async (req, res, user, room, isSystem) => {
 
 // A one-time pass from the IT site (Entities/It/sitePass.js) stands in for the
 // password; the lockout still applies. user is from the active room.
-const signInWithoutPassword = async (req, res, user, room = "active") => {
+// opts.cv: the credentials the pass was bound to (sitePass.js).
+const signInWithoutPassword = async (req, res, user, room = "active", opts = {}) => {
   try {
     const isSystem = isSystemTz(user.tz, process.env.SYSTEM_ADMIN_TZ);
     if (isLocked(user, { isSystem })) return lockedResponse(res);
-    return await finishSignIn(req, res, user, room, isSystem);
+    return await finishSignIn(req, res, user, room, isSystem, opts);
   } catch (error) {
     logWithSource("User.signInWithoutPassword", error);
     return res.status(500).json({ code: "SERVER_ERROR", message: error.message });
@@ -1219,13 +1232,14 @@ const BAD_CODE_BODY = { code: "BAD_CODE", message: "الرمز غير صحيح �
 const signInCode = () => require("./SystemCode.auth").systemCode();
 const isBlockedHidden = (user) => !isSystemUser(user) && !isHiddenIt(user);
 
-const askSignInCode = async (res, user, isSystem) => {
+// cv: the credentials the password step checked, kept in the ticket.
+const askSignInCode = async (res, user, isSystem, cv) => {
   if (!isSystem && isBlockedHidden(user)) return res.status(403).json(IT_BLOCKED_BODY);
   const outcome = await signInCode().send(user);
   if (outcome === "NO_EMAIL") return res.status(403).json(USE_PASSKEY_BODY);
   if (outcome !== "sent") return res.status(429).json(TOO_MANY_CODES_BODY);
   // The ticket proves the password step: without it nobody can use up the tries.
-  return res.status(200).json({ ok: true, codeRequired: true, tz: user.tz, ticket: signInCode().ticketFor(user.tz) });
+  return res.status(200).json({ ok: true, codeRequired: true, tz: user.tz, ticket: signInCode().ticketFor(user.tz, cv) });
 };
 
 // POST /api/auth/login-code { tz, code }: the second step, then the sign-in answer.
@@ -1242,7 +1256,10 @@ const loginWithCode = async (req, res) => {
     const outcome = await signInCode().check(tz, req.body?.code);
     if (outcome === "wrong") await countFailedSignIn(req, user, "active", isSystem);
     if (outcome !== "ok") return res.status(400).json(BAD_CODE_BODY);
-    return await finishSignIn(req, res, user, "active", isSystem);
+    // The password changed after the password step (Codex, 2026-11-28).
+    const cv = signInCode().ticketCv(tz, req.body?.ticket);
+    if (cv !== null && credentialStamp(user) > cv) return res.status(400).json(BAD_CODE_BODY);
+    return await finishSignIn(req, res, user, "active", isSystem, cv === null ? {} : { cv });
   } catch (error) {
     logWithSource("User.loginWithCode", error);
     return res.status(500).json({ code: "SERVER_ERROR", message: "حدث خطأ في الخادم." });
@@ -1299,6 +1316,8 @@ const login = async (req, res) => {
       return lockedResponse(res);
     }
 
+    // The credentials this sign-in checks (cv, finishSignIn).
+    const cv = credentialStamp(user);
     const { ok } = await verifyPasswordAndMaybeUpgrade(user, room, password);
 
     if (!ok) {
@@ -1314,10 +1333,10 @@ const login = async (req, res) => {
 
     // A password alone does not open System for those who work there unseen.
     if ((isSystem || isHiddenUser(user)) && !mustChangePassword(user, { isSystem, now: new Date() })) {
-      return await askSignInCode(res, user, isSystem);
+      return await askSignInCode(res, user, isSystem, cv);
     }
 
-    return await finishSignIn(req, res, user, room, isSystem);
+    return await finishSignIn(req, res, user, room, isSystem, { cv });
   } catch (error) {
     logWithSource("User.login", error);
     return res.status(500).json({
@@ -1360,7 +1379,7 @@ const refreshAccessToken = async (req, res) => {
     }
 
     // A refresh token signed before the last password change or recovery.
-    if (tokenIsStale(payload.iat, user)) {
+    if (tokenIsStale(payload.iat, user, payload.cv)) {
       clearRefreshCookie(res);
       return staleResponse(res);
     }
@@ -1379,6 +1398,7 @@ const refreshAccessToken = async (req, res) => {
       roles: user.roles || [],
       room: "active",
       sid,
+      ...(typeof payload.cv === "number" && { cv: payload.cv }),
       ...(payload.strong === true && { strong: true }),
     });
 
@@ -1393,6 +1413,7 @@ const refreshAccessToken = async (req, res) => {
       roles: user.roles || [],
       room: "active",
       sid,
+      ...(typeof payload.cv === "number" && { cv: payload.cv }),
       ...(payload.strong === true && { strong: true }),
     });
 
@@ -1453,7 +1474,7 @@ const getme = async (req, res) => {
     if (!user) {
       return res.status(401).json({ code: "USER_NOT_FOUND" });
     }
-    if (tokenIsStale(req.user?.iat, user) || sessionEnded(req.user?.sid, user)) return staleResponse(res);
+    if (tokenIsStale(req.user?.iat, user, req.user?.cv) || sessionEnded(req.user?.sid, user)) return staleResponse(res);
 
     // A session from a password alone does not count for those who work unseen.
     if (isHiddenUser(user) && !req.user?.scope && req.user?.strong !== true) return staleResponse(res);
@@ -2163,7 +2184,7 @@ const changePassword = async (req, res) => {
     if (req.user?.scope && isHiddenUser(user)) return res.status(200).json({ ok: true, signInAgain: true });
 
     // Every older token is now stale; this session continues on new ones.
-    const session = await issueSession(res, user, req);
+    const session = await issueSession(res, user, req, credentialStamp({ ...user, passwordChangedAt }));
     return res.status(200).json({ ok: true, ...session });
   } catch (err) {
     logWithSource("User.changePassword", err);

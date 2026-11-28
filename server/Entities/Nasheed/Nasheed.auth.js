@@ -1,14 +1,14 @@
 // The nasheed site's sign-in (owner, 2026-11-27): the everyday Tamheed ID
 // number and password, then the site's own session (middleware/requireNasheed).
 // No email code: the site holds nasheed words only. Only a staff member who
-// holds nasheeds.manage gets in; the system account never does.
+// holds a nasheeds key gets in; the system account never does.
 const jwt = require("jsonwebtoken");
-const { isSystemTz, effectivePermissions } = require("../../utils/permissions");
-const { isLocked, afterSuccess, LOCKED_MESSAGE } = require("../../utils/loginLockout");
-const { mustChangePassword } = require("../../utils/systemPassword");
+const { isSystemTz } = require("../../utils/permissions");
+const { isLocked, LOCKED_MESSAGE } = require("../../utils/loginLockout");
+const { mustChangePassword, credentialStamp } = require("../../utils/systemPassword");
 const { logWithSource } = require("../../middleware/logger");
 const {
-  NASHEED_COOKIE, NASHEED_SESSION_TYP, NASHEED_SESSION_MS, MANAGE_KEY,
+  NASHEED_COOKIE, NASHEED_SESSION_TYP, NASHEED_SESSION_MS, nasheedKeys,
   nasheedSecret, nasheedCookieOptions, fullName,
 } = require("../../middleware/requireNasheed");
 
@@ -30,7 +30,8 @@ function createNasheedAuth(deps = {}) {
     users,
     verifyPassword = (user, room, password) => userController().verifyPasswordAndMaybeUpgrade(user, room, password),
     countFailure = (req, user, room, isSystem) => userController().countFailedSignIn(req, user, room, isSystem),
-    clearFailures = (user) => (users || defaultUsers()).update({ tz: user.tz }, afterSuccess(), "active"),
+    // True while the account is still unlocked (the reset is conditional).
+    clearFailures = async (user) => Boolean((await (users || defaultUsers()).clearFailuresIfUnlocked(user.tz, "active"))?.result),
     systemTz = () => process.env.SYSTEM_ADMIN_TZ,
     log = logWithSource,
     now = () => Date.now(),
@@ -57,21 +58,26 @@ function createNasheedAuth(deps = {}) {
       // A locked account is refused before the password is even checked.
       if (isLocked(user, { isSystem: false })) return refuse("LOCKED");
 
+      // The credentials this sign-in checks: a change during the check ends
+      // the session it starts (cv, utils/systemPassword).
+      const cv = credentialStamp(user);
       const { ok } = await verifyPassword(user, "active", password);
       if (!ok) {
         await countFailure(req, user, "active", false);
         return refuse("BAD_LOGIN");
       }
-      if (Number(user.failedLoginCount) > 0) await clearFailures(user);
+      // A lock set by another request meanwhile stands (Codex, 2026-11-28).
+      if (!(await clearFailures(user))) return refuse("LOCKED");
       if (mustChangePassword(user, { isSystem: false })) return refuse("PASSWORD_CHANGE");
-      if (!effectivePermissions(user).has(MANAGE_KEY)) return refuse("NO_ACCESS");
+      const keys = nasheedKeys(user);
+      if (keys.length === 0) return refuse("NO_ACCESS");
 
-      const token = jwt.sign({ sub: String(user.tz), typ: NASHEED_SESSION_TYP, iat: Math.floor(now() / 1000) }, key, {
+      const token = jwt.sign({ sub: String(user.tz), typ: NASHEED_SESSION_TYP, iat: Math.floor(now() / 1000), cv }, key, {
         algorithm: "HS256",
         expiresIn: Math.floor(NASHEED_SESSION_MS / 1000),
       });
       res.cookie(NASHEED_COOKIE, token, { ...nasheedCookieOptions(), maxAge: NASHEED_SESSION_MS });
-      return res.json({ ok: true, user: { name: fullName(user) } });
+      return res.json({ ok: true, user: { name: fullName(user), permissions: keys } });
     } catch (err) {
       log("Nasheed.login", err);
       return res.status(500).json({ ok: false, message: SERVER_ERROR });
@@ -79,7 +85,9 @@ function createNasheedAuth(deps = {}) {
   };
 
   // GET /api/nasheed/me (requireNasheed).
-  const me = async (req, res) => res.json({ ok: true, user: { name: req.actor?.name || "" } });
+  // The keys let the app show only the buttons this user may use; the server
+  // still checks each write.
+  const me = async (req, res) => res.json({ ok: true, user: { name: req.actor?.name || "", permissions: nasheedKeys(req.actor?.user) } });
 
   // POST /api/nasheed/logout: no session needed to clear the cookie.
   const logout = async (req, res) => {

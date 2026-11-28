@@ -8,12 +8,13 @@ const http = require("node:http");
 const cookieParser = require("cookie-parser");
 
 process.env.NASHEED_HOST = "nasheed.example.test";
-const { createNasheedRouter } = require("../Entities/Nasheed/Nasheed.route");
+const { createNasheedRouter, nasheedJson } = require("../Entities/Nasheed/Nasheed.route");
+const ALL_KEYS = ["nasheeds.create", "nasheeds.edit", "nasheeds.delete", "nasheeds.purge"];
 
 const ID = "a".repeat(24);
 const NASHEED = { _id: ID, title: "أوقدت", lines: [{ kind: "verse", sadr: "ص", ajuz: "ع" }], updatedAt: "2026-11-27T10:00:00.000Z" };
 
-async function setup() {
+async function setup({ keys = ALL_KEYS } = {}) {
   const calls = [];
   const audits = [];
   const fail = (status, code) => Object.assign(new Error(code), { status, code });
@@ -30,7 +31,7 @@ async function setup() {
   };
   const signedIn = (req, res, next) => {
     if (!req.cookies?.nasheed_session) return res.status(401).json({ ok: false, code: "NASHEED_SIGNED_OUT" });
-    req.actor = { tz: "900000002", name: "منشد", permissions: new Set(["nasheeds.manage"]) };
+    req.actor = { tz: "900000002", name: "منشد", permissions: new Set(keys) };
     return next();
   };
   const auth = {
@@ -39,6 +40,8 @@ async function setup() {
     me: (req, res) => res.json({ ok: true, user: { name: req.actor.name } }),
   };
   const app = express();
+  // As in server.js: the nasheed parser first, then the site-wide one.
+  app.use("/api/nasheed", nasheedJson);
   app.use(express.json());
   app.use(cookieParser());
   app.use("/api/nasheed", createNasheedRouter({ library: () => library, bin: () => bin, auth, requireNasheed: signedIn, audit: { record: async (req, entry) => audits.push(entry) } }));
@@ -136,4 +139,71 @@ test("a whole band on one Wi-Fi (one address) can read without being limited", a
     for (let i = 0; i < 300; i += 1) last = (await w.call("GET", `/public/${ID}`)).status;
     assert.equal(last, 200);
   } finally { await w.close(); }
+});
+
+// Codex, 2026-11-28, finding 3: one key per operation, so editing can be
+// given without deleting.
+test("each write needs its own key: create, edit, delete (and its undo)", async () => {
+  const editOnly = await setup({ keys: ["nasheeds.edit"] });
+  try {
+    assert.equal((await editOnly.call("PUT", `/${ID}`, { body: { title: "ب", lines: [] }, session: true })).status, 200);
+    assert.equal((await editOnly.call("POST", "/", { body: { title: "ب", lines: [] }, session: true })).status, 403);
+    assert.equal((await editOnly.call("DELETE", `/${ID}`, { session: true })).status, 403);
+    assert.equal((await editOnly.call("POST", "/restore/t1", { session: true })).status, 403);
+    assert.deepEqual(editOnly.calls, ["update"]);
+  } finally { await editOnly.close(); }
+  const deleteOnly = await setup({ keys: ["nasheeds.delete"] });
+  try {
+    assert.equal((await deleteOnly.call("DELETE", `/${ID}`, { session: true })).status, 200);
+    assert.equal((await deleteOnly.call("POST", "/restore/t1", { session: true })).status, 200);
+    assert.equal((await deleteOnly.call("PUT", `/${ID}`, { body: { title: "ب", lines: [] }, session: true })).status, 403);
+    assert.equal((await deleteOnly.call("POST", "/", { body: { title: "ب", lines: [] }, session: true })).status, 403);
+  } finally { await deleteOnly.close(); }
+  const createOnly = await setup({ keys: ["nasheeds.create"] });
+  try {
+    assert.equal((await createOnly.call("POST", "/", { body: { title: "ب", lines: [] }, session: true })).status, 200);
+    assert.equal((await createOnly.call("PUT", `/${ID}`, { body: { title: "ب", lines: [] }, session: true })).status, 403);
+  } finally { await createOnly.close(); }
+});
+
+// Codex, 2026-11-28, finding 4: the longest nasheed the service accepts (300
+// lines, 200 characters a half, with tashkeel) must reach it; the site-wide
+// parser stops at 100 KB.
+test("a nasheed at the service's limits is accepted by the parser", async () => {
+  const w = await setup();
+  try {
+    const half = "مُحَمَّدٌ رَسُولُ اللَّه ".repeat(9).slice(0, 200);
+    const lines = Array.from({ length: 300 }, () => ({ kind: "verse", sadr: half, ajuz: half }));
+    const body = { title: "ط".repeat(120), lines };
+    assert.ok(Buffer.byteLength(JSON.stringify(body)) > 100 * 1024, "bigger than the site-wide limit");
+    const r = await w.call("POST", "/", { body, session: true });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(w.calls, ["create"]);
+  } finally { await w.close(); }
+});
+
+// Codex, 2026-11-28, finding 8: xss-clean stored "<" as "&lt;", shown as such.
+// The nasheed site shows its text only as text, so its API is kept off it.
+test("a line with < is stored as typed: xss-clean stays off /api/nasheed and its subpaths", async () => {
+  const xss = require("xss-clean");
+  const { skipFor } = require("../middleware/skipFor");
+  const seen = [];
+  const app = express();
+  app.use(express.json());
+  app.use(skipFor(["/api/ai/chat", "/api/nasheed/*"], xss()));
+  app.post("/api/nasheed", (req, res) => { seen.push(req.body.t); res.json({}); });
+  app.put("/api/nasheed/:id", (req, res) => { seen.push(req.body.t); res.json({}); });
+  app.post("/api/other", (req, res) => { seen.push(req.body.t); res.json({}); });
+  const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const send = (method, path) => fetch(`${base}${path}`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify({ t: "أ < ب" }) });
+    await send("POST", "/api/nasheed");
+    await send("PUT", `/api/nasheed/${ID}`);
+    await send("POST", "/api/other");
+    assert.deepEqual(seen.slice(0, 2), ["أ < ب", "أ < ب"]);
+    assert.notEqual(seen[2], "أ < ب", "every other route is still cleaned");
+  } finally { server.close(); }
+  const source = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "server.js"), "utf8");
+  assert.match(source, /skipFor\(\[\s*"\/api\/ai\/chat",\s*"\/api\/nasheed\/\*"\s*\],\s*xss\(\)\)/, "server.js keeps xss-clean off the nasheed API");
 });

@@ -40,13 +40,23 @@ function mustChangePassword(user, { isSystem, now = new Date() } = {}) {
 // admin signs the user out everywhere (signedOutAt): a token signed (iat, in
 // seconds) before any of them is refused. Whole seconds, so the
 // token issued in the same second as the change still works.
-function tokenIsStale(iat, user) {
-  if (typeof iat !== "number" || !Number.isFinite(iat)) return false;
-  const latest = Math.max(
+//
+// cv (Codex, 2026-11-28): the credential version a sign-in checked the
+// password against (credentialStamp of the account as read before the check).
+// A token that carries it is stale as soon as the account's credentials are
+// newer, whatever the clock says: a password changed while the old one was
+// being checked ends that sign-in's session at its first use.
+function credentialStamp(user) {
+  return Math.max(
     ...[user?.passwordChangedAt, user?.recoveredAt, user?.signedOutAt].map(toTime).filter((t) => !Number.isNaN(t)),
     0,
   );
-  return iat < Math.floor(latest / 1000);
+}
+
+function tokenIsStale(iat, user, cv) {
+  if (typeof cv === "number" && Number.isFinite(cv) && credentialStamp(user) > cv) return true;
+  if (typeof iat !== "number" || !Number.isFinite(iat)) return false;
+  return iat < Math.floor(credentialStamp(user) / 1000);
 }
 
 // True while a recovery happened less than 10 minutes ago.
@@ -189,6 +199,7 @@ module.exports = {
   TEMP_PASSWORD_CHARSET,
   mustChangePassword,
   tokenIsStale,
+  credentialStamp,
   recoveryCoolingDown,
   generateTempPassword,
   generateTempDigits,

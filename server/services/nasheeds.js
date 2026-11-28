@@ -135,10 +135,16 @@ function createNasheeds({ nasheeds, bin, audit, now = () => new Date() }) {
   const trashHooks = {
     async restore(entry) {
       const doc = entry?.data || {};
-      if (rows(await nasheeds.get({ _id: String(doc._id) })).length) {
-        return { ok: false, status: 409, code: "EXISTS", message: "النشيد موجود مسبقًا" };
+      const exists = { ok: false, status: 409, code: "EXISTS", message: "النشيد موجود مسبقًا" };
+      if (rows(await nasheeds.get({ _id: String(doc._id) })).length) return exists;
+      try {
+        await nasheeds.create(doc);
+      } catch (error) {
+        // Two restores at once (the site's «تراجع» and «سلة المحذوفات»): the
+        // unique _id let the other one win (Codex, 2026-11-28).
+        if (error?.code === 11000 || /E11000/.test(String(error?.message))) return exists;
+        throw error;
       }
-      await nasheeds.create(doc);
       return { ok: true };
     },
     async purge() {

@@ -68,6 +68,19 @@ test("a code ticket opens only its own ID number, and only with a valid signatur
   assert.equal(auth.ticketOk("100000009", undefined), false);
 });
 
+// Codex re-review, 2026-11-28 (B): the ticket carries the credentials the
+// password step checked, so a code used after a password change is refused.
+test("a code ticket carries cv, the credentials the password step checked", () => {
+  const auth = createSystemCode({ codes: {}, mailReady: () => true });
+  assert.equal(auth.ticketCv("100000009", auth.ticketFor("100000009", 1764323400000)), 1764323400000);
+  // A ticket from before cv (Codex re-review 2): its own time stands in, so a
+  // password changed after it was given still refuses the code.
+  const t = Date.parse("2026-11-28T10:00:00Z");
+  const old = createSystemCode({ codes: {}, mailReady: () => true, now: () => t });
+  assert.equal(old.ticketCv("100000009", old.ticketFor("100000009")), t + 999);
+  assert.equal(auth.ticketCv("100000017", auth.ticketFor("100000009", 5)), null, "another ID number's ticket");
+});
+
 test("a code ticket expires with the code", () => {
   let t = Date.parse("2026-11-04T10:00:00Z");
   const auth = createSystemCode({ codes: {}, mailReady: () => true, now: () => t });

@@ -83,8 +83,10 @@ function createSystemCode(deps = {}) {
     if (!key) throw new Error("JWT_ACCESS_SECRET is not set");
     return sha256(`system-code-ticket:${key}`);
   };
-  const ticketFor = (tz) => jwt.sign(
-    { sub: String(tz), iat: Math.floor(now() / 1000) },
+  // cv: the credentials the password step checked (Codex, 2026-11-28); a
+  // password changed since makes the code refuse to sign in.
+  const ticketFor = (tz, cv) => jwt.sign(
+    { sub: String(tz), iat: Math.floor(now() / 1000), ...(typeof cv === "number" && Number.isFinite(cv) ? { cv } : {}) },
     ticketSecret(),
     { algorithm: "HS256", expiresIn: Math.floor(CODE_TTL_MS / 1000) },
   );
@@ -98,7 +100,17 @@ function createSystemCode(deps = {}) {
     }
   };
 
-  return { send, check, ticketFor, ticketOk };
+  // The ticket's cv when it is a valid ticket for this ID number, else null.
+  // A ticket from before cv stands on its own time (the end of the second it
+  // was signed in), so a password changed after it still refuses the code.
+  const ticketCv = (tz, ticket) => {
+    if (!ticketOk(tz, ticket)) return null;
+    const { cv, iat } = jwt.decode(ticket) || {};
+    if (typeof cv === "number" && Number.isFinite(cv)) return cv;
+    return typeof iat === "number" && Number.isFinite(iat) ? iat * 1000 + 999 : null;
+  };
+
+  return { send, check, ticketFor, ticketOk, ticketCv };
 }
 
 // The one the server uses, made on first use.

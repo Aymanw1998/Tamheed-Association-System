@@ -66,6 +66,12 @@ function createUsers(seed = {}) {
       if (hit) hit.lockedAt = lockedAt;
       return { success: true, result: hit ? structuredClone(hit) : null };
     },
+    // Like UserModelDef.clearFailuresIfUnlocked (Codex, 2026-11-28): never clears a lock.
+    async clearFailuresIfUnlocked(tz, room = "active") {
+      const hit = rooms[room].find((d) => d.tz === tz && !d.lockedAt);
+      if (hit) hit.failedLoginCount = 0;
+      return { success: true, result: hit ? structuredClone(hit) : null };
+    },
     rooms,
   };
 }
@@ -1376,6 +1382,7 @@ const codeStub = (result = {}) => {
       check: async (tz, code) => { calls.checked.push([tz, code]); return result.check || "ok"; },
       ticketFor: (tz) => `ticket-${tz}`,
       ticketOk: (tz, ticket) => ticket === `ticket-${tz}`,
+      ticketCv: (tz, ticket) => (ticket === `ticket-${tz}` ? result.cv ?? null : null),
     }) } },
   };
 };
@@ -1434,6 +1441,18 @@ test("the system account also needs the code; a forced password change comes fir
     createUsers({ active: [{ ...IT_NO_ROLE, mustChangePassword: true }] }), { ...stub.deps, ...signInDeps });
   assert.equal(forced.body.mustChangePassword, true);
   assert.deepEqual(stub.calls.sent, []);
+});
+
+// Codex re-review, 2026-11-28 (B): the password changed after the password
+// step; the code sent for the old one no longer signs in.
+test("login-code after a password change is refused and signs nothing", async () => {
+  const changed = new Date();
+  const users = createUsers({ active: [{ ...IT_NO_ROLE, passwordChangedAt: changed }] });
+  const stale = codeStub({ cv: changed.getTime() - 1000 });
+  const refused = await call("loginWithCode", ADMIN_USER, { body: { tz: IT_NO_ROLE.tz, code: "123456", ticket: `ticket-${IT_NO_ROLE.tz}` } }, users, { ...stale.deps, ...signInDeps });
+  assert.equal(refused.res.statusCode, 400);
+  assert.equal(refused.body.code, "BAD_CODE");
+  assert.deepEqual(stale.calls.checked, [[IT_NO_ROLE.tz, "123456"]], "the code itself was right");
 });
 
 test("an ordinary user never gets a code step", async () => {

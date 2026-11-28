@@ -49,8 +49,8 @@ const toTime = (value) => {
 // Older (iat, whole seconds) than a password change, recovery or sign-out, or
 // than the user's (re)joining, blocking or removal in IT (itSignedOutAt
 // outlives an unblock).
-function itTokenIsStale(iat, user) {
-  if (tokenIsStale(iat, user)) return true;
+function itTokenIsStale(iat, user, cv) {
+  if (tokenIsStale(iat, user, cv)) return true;
   const latest = Math.max(...[user?.itSince, user?.itBlockedAt, user?.itSignedOutAt].map(toTime).filter((t) => !Number.isNaN(t)), 0);
   return typeof iat === "number" && iat < Math.floor(latest / 1000);
 }
@@ -98,7 +98,7 @@ function createRequireIt(deps = {}) {
       if (!user) return refuse();
       const tz = String(user.tz || "");
       const isSystem = isSystemTz(tz, systemTz());
-      if (!mayUseIt(user, isSystem) || isLocked(user, { isSystem }) || itTokenIsStale(payload.iat, user)) return refuse();
+      if (!mayUseIt(user, isSystem) || isLocked(user, { isSystem }) || itTokenIsStale(payload.iat, user, payload.cv)) return refuse();
 
       req.actor = {
         id: String(user._id ?? ""),

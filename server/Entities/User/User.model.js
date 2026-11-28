@@ -205,6 +205,20 @@ UserModelDef.lockIfThresholdReached = async function (tz, lockedAt, threshold, c
   });
 };
 
+// After a right password (Codex, 2026-11-28): reset the failure count only
+// while the account is still unlocked, so a lock set by another request
+// during the password check is never undone by this sign-in. Never upserts;
+// result is null when the account is locked (or gone), and the sign-in is
+// then refused.
+UserModelDef.clearFailuresIfUnlocked = async function (tz, collection = 'active') {
+  return await api.updateExisting({
+    dbName: this.dbName,
+    collection: this.collections[collection] || this.collections.active,
+    filter: { tz, lockedAt: null },
+    newData: { failedLoginCount: 0 },
+  });
+};
+
 // Sign-in sessions (utils/refreshSessions): add one device's refresh hash,
 // keeping the newest `max`; clearLegacy also empties the old single field.
 // device: the session's "my devices" entry (utils/refreshSessions), written

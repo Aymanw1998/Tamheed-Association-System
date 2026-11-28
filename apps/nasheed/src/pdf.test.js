@@ -1,7 +1,7 @@
 // The list's PDF (owner, 2026-11-27): A4, right to left, the heading first,
 // then each nasheed with its number, title and lines; a nasheed that fits on a
 // page is never split. Sharing opens the phone's share sheet, else downloads.
-import { layoutPages, splitRows, buildNasheedPdf, sharePdf, pdfFileName, PAGE } from "./pdf";
+import { layoutPages, splitRows, buildNasheedPdf, sharePdf, pdfFileName, PAGE, HEADING_MAX } from "./pdf";
 import html2canvas from "html2canvas";
 
 jest.mock("html2canvas", () => jest.fn());
@@ -186,4 +186,14 @@ test("no share support downloads the file", async () => {
 test("the file name comes from the heading, or the date, and is safe", () => {
   expect(pdfFileName("حفل / الختام", new Date("2026-11-27T10:00:00Z"))).toBe("أناشيد - حفل - الختام.pdf");
   expect(pdfFileName("", new Date("2026-11-27T10:00:00Z"))).toBe("أناشيد - 27-11-2026.pdf");
+});
+
+// Codex, 2026-11-28, finding 7: the heading has no rows to split by, so a
+// pasted endless heading would draw a page taller than A4. It is cut.
+test("the heading is cut at HEADING_MAX characters", async () => {
+  let seen = "";
+  html2canvas.mockImplementation(async (el) => { seen += el.querySelector("h1")?.textContent || ""; return { width: PAGE.width * 2, height: 400, toDataURL: () => "data:image/jpeg;base64,AAAA" }; });
+  await buildNasheedPdf({ heading: "ح".repeat(5000), nasheeds: [{ title: "س", lines: [{ kind: "center", text: "س" }] }] });
+  expect(HEADING_MAX).toBeLessThanOrEqual(120);
+  expect(seen.length).toBe(HEADING_MAX);
 });

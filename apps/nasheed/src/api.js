@@ -49,7 +49,7 @@ export const login = (tz, password) => send("POST", "/login", { tz, password });
 export const logout = () => send("POST", "/logout");
 export const getMe = () => call("/me");
 
-// nasheeds.manage
+// nasheeds.create / .edit / .delete (each write its own key)
 export const createNasheed = (body) => send("POST", "/", body);
 export const updateNasheed = (id, body) => send("PUT", `/${enc(id)}`, body);
 export const deleteNasheed = (id) => call(`/${enc(id)}`, { method: "DELETE" });

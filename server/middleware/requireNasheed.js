@@ -1,6 +1,6 @@
 // The nasheed site's session (owner, 2026-11-27): its own cookie, signed with
 // its own secret, accepted only on NASHEED_HOST, and only for an active staff
-// member who holds nasheeds.manage now. Never the everyday Authorization
+// member who holds a nasheeds key now (one key per operation, Codex 2026-11-28). Never the everyday Authorization
 // header or refresh cookie, and never the system account.
 const jwt = require("jsonwebtoken");
 const { isSportHost } = require("../utils/sportHost");
@@ -13,7 +13,9 @@ const NASHEED_COOKIE = "nasheed_session";
 const NASHEED_COOKIE_PATH = "/api/nasheed";
 const NASHEED_SESSION_TYP = "nasheed";
 const NASHEED_SESSION_MS = 12 * 60 * 60 * 1000;
-const MANAGE_KEY = "nasheeds.manage";
+// One key per operation (Codex, 2026-11-28); any one of them opens the site,
+// and each write checks its own.
+const NASHEED_KEYS = ["nasheeds.create", "nasheeds.edit", "nasheeds.delete", "nasheeds.purge"];
 const NO_SECRET = "NASHEED_SESSION_SECRET is not set";
 const SIGNED_OUT = { ok: false, code: "NASHEED_SIGNED_OUT", message: "انتهت الجلسة، سجّل الدخول من جديد" };
 const SERVER_ERROR = { ok: false, message: "حدث خطأ غير متوقع، حاول مرة أخرى" };
@@ -41,12 +43,19 @@ function requireNasheedHost(req, res, next) {
   return isNasheedHost(req) ? next() : notHere(res);
 }
 
-// Who may manage the nasheeds now: an active, unlocked staff member (not the
-// system account) holding the key, with no password change pending.
-function mayManage(user, { systemTz } = {}) {
+// The nasheeds keys a user holds now, sorted (what the app shows him).
+function nasheedKeys(user) {
+  const held = effectivePermissions(user);
+  return NASHEED_KEYS.filter((k) => held.has(k)).sort();
+}
+
+// Who may use the nasheed site now: an active, unlocked staff member (not the
+// system account) holding at least one nasheeds key, with no password change
+// pending.
+function mayUse(user, { systemTz } = {}) {
   if (!user || isSystemTz(String(user.tz || ""), systemTz)) return false;
   if (isLocked(user, { isSystem: false }) || mustChangePassword(user, { isSystem: false })) return false;
-  return effectivePermissions(user).has(MANAGE_KEY);
+  return nasheedKeys(user).length > 0;
 }
 
 const fullName = (user) => `${user?.firstname || ""} ${user?.lastname || ""}`.trim();
@@ -79,7 +88,8 @@ function createRequireNasheed(deps = {}) {
       }
       if (payload?.typ !== NASHEED_SESSION_TYP || !payload.sub) return refuse();
       const user = await findActiveUser(String(payload.sub));
-      if (!mayManage(user, { systemTz: systemTz() }) || tokenIsStale(payload.iat, user)) return refuse();
+      // cv: the credentials the sign-in checked; any change since ends the session.
+      if (!mayUse(user, { systemTz: systemTz() }) || tokenIsStale(payload.iat, user, payload.cv)) return refuse();
       req.actor = {
         id: String(user._id ?? ""),
         tz: String(user.tz || ""),
@@ -100,12 +110,13 @@ module.exports = {
   NASHEED_COOKIE_PATH,
   NASHEED_SESSION_TYP,
   NASHEED_SESSION_MS,
-  MANAGE_KEY,
+  NASHEED_KEYS,
+  nasheedKeys,
   nasheedSecret,
   nasheedCookieOptions,
   isNasheedHost,
   requireNasheedHost,
-  mayManage,
+  mayUse,
   fullName,
   createRequireNasheed,
   requireNasheed: createRequireNasheed(),

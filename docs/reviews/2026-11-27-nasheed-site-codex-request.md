@@ -6,6 +6,8 @@ Spec: `docs/superpowers/specs/2026-11-27-nasheeds-site-design.md`. Plan: `docs/s
 
 ## Scope
 
+Commits `9979a2e` (the site) and `cc44015` (the name Tamheed-Anasheed, the header «موج الصوت» in `apps/nasheed/src/ui/WaveHero.jsx`, the computer view in `apps/nasheed/src/styles.css`), both on `master`. Review with `git show 9979a2e cc44015` or `git diff 6c7a437..cc44015`.
+
 1. **Library service:** `server/services/nasheeds.js`, `server/Entities/Nasheed/Nasheed.model.js`. Title plus ordered lines (`verse` with `sadr`/`ajuz`, `center`, `break`), versioned edits (`nextStamp`, 409 `STALE`), an audit row per change, delete to the recycle bin and restore with the same `_id`.
 2. **Sign-in and session:**
    - `server/middleware/requireNasheed.js` and `server/Entities/Nasheed/Nasheed.auth.js`.
@@ -39,8 +41,9 @@ Spec: `docs/superpowers/specs/2026-11-27-nasheeds-site-design.md`. Plan: `docs/s
 - **Tests:**
   - server 1,892 pass;
   - System 1,418 pass, and the build compiled;
-  - nasheed 43 pass, and the build compiled.
+  - nasheed 50 pass, and the build compiled (after cc44015).
 - **Real browser:** checked against a stub API, with no database:
   - on a phone: the read page and the edit form;
   - the PDF: a heading, numbered titles, verses side by side, tashkeel and `***`, about 95 KB.
+- **Header and computer view:** checked at 1366 and 375 wide, no sideways scroll.
 - **Not checked:** a real MongoDB, a real host or DNS, the iPhone share sheet.
