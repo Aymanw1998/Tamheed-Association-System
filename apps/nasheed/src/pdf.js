@@ -122,8 +122,9 @@ function Blocks({ heading, nasheeds }) {
       {nasheeds.map((n, i) => (
         <div data-block={i} key={i} style={BLOCK}>
           {/* Two boxes, so the number sits on the right of the title: html2canvas
-              does not place a number inside Arabic text the way the browser does. */}
-          <h2 style={TITLE}><span>{`${i + 1}.`}</span><span>{n.title}</span></h2>
+              does not place a number inside Arabic text the way the browser does.
+              One nasheed alone has no number (owner, 2026-11-30). */}
+          <h2 style={TITLE}>{nasheeds.length > 1 && <span>{`${i + 1}.`}</span>}<span>{n.title}</span></h2>
           <NasheedLines lines={n.lines} size={16} />
         </div>
       ))}

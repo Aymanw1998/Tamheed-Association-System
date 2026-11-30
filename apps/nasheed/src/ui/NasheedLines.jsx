@@ -1,13 +1,15 @@
 // One nasheed's lines (owner, 2026-11-27), the same on the phone and in the
 // PDF: a verse is one row, the صدر in the right half and the عجز in the left,
-// two equal columns at every width (a long half wraps inside its own half);
+// two equal columns at every width, each half centered in its column so the
+// verse is symmetric around the middle (owner, 2026-11-30; a long half wraps
+// inside its own half);
 // a centered line is centered; a break is ***. Styles are inline so the PDF's
 // off-screen copy looks the same without the site's stylesheet.
 const VERSE = { display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", columnGap: "1.5em", alignItems: "start" };
 const CENTER = { textAlign: "center" };
 const BREAK = { textAlign: "center", letterSpacing: "0.3em", margin: "0.4em 0" };
-const SADR = { textAlign: "right", overflowWrap: "anywhere" };
-const AJUZ = { textAlign: "right", overflowWrap: "anywhere" };
+const SADR = { textAlign: "center", overflowWrap: "anywhere" };
+const AJUZ = { textAlign: "center", overflowWrap: "anywhere" };
 
 export default function NasheedLines({ lines = [], size = 20 }) {
   return (

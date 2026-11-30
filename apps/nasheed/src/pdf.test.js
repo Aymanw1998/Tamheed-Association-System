@@ -197,3 +197,14 @@ test("the heading is cut at HEADING_MAX characters", async () => {
   expect(HEADING_MAX).toBeLessThanOrEqual(120);
   expect(seen.length).toBe(HEADING_MAX);
 });
+
+test("a PDF of one nasheed shows its title without a number (owner, 2026-11-30)", async () => {
+  let seen = "";
+  html2canvas.mockImplementation(async (el) => {
+    seen += el.textContent;
+    return { width: PAGE.width * 2, height: 400, toDataURL: () => "data:image/png;base64,AAAA" };
+  });
+  await buildNasheedPdf({ heading: "", nasheeds: [{ title: "الوحيد", lines: [{ kind: "center", text: "الله الله" }] }] });
+  expect(seen).toContain("الوحيد");
+  expect(seen).not.toContain("1.");
+});

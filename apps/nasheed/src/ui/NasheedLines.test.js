@@ -38,3 +38,10 @@ test("the size is set on the container", async () => {
   const c = await mount(<NasheedLines lines={LINES} size={22} />);
   expect(c.querySelector(".nasheed-lines").style.fontSize).toBe("22px");
 });
+
+test("each half of a verse is centered in its own column, so the verse reads symmetric around the middle (owner, 2026-11-30)", async () => {
+  const c = await mount(<NasheedLines lines={LINES} />);
+  const [sadr, ajuz] = c.querySelectorAll('.nl-row[data-kind="verse"]')[0].children;
+  expect(sadr.style.textAlign).toBe("center");
+  expect(ajuz.style.textAlign).toBe("center");
+});
