@@ -11,8 +11,8 @@ const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
 const rows = (res) => (Array.isArray(res?.result) ? res.result : []);
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code });
 const badInput = (message) => fail(400, "BAD_INPUT", message);
-const notFound = () => fail(404, "NOT_FOUND", "النشيد غير موجود");
-const stale = () => fail(409, "STALE", "تغيّر النشيد في هذه الأثناء. أعد التحميل.");
+const notFound = () => fail(404, "NOT_FOUND", "الأنشودة غير موجودة");
+const stale = () => fail(409, "STALE", "تغيّرت الأنشودة في هذه الأثناء. أعد التحميل.");
 
 // For search: no tashkeel or tatweel, one alif, ي for ى, ه for ة, lower case.
 // The app keeps a copy (apps/nasheed/src/arabic.js).
@@ -41,8 +41,8 @@ function cleanTitle(value) {
 
 // Empty rows are dropped; only the known fields of each kind are kept.
 function cleanLines(value) {
-  if (!Array.isArray(value)) throw badInput("أبيات النشيد مطلوبة");
-  if (value.length > LIMITS.lines) throw badInput(`النشيد أطول من ${LIMITS.lines} سطرًا`);
+  if (!Array.isArray(value)) throw badInput("أبيات الأنشودة مطلوبة");
+  if (value.length > LIMITS.lines) throw badInput(`الأنشودة أطول من ${LIMITS.lines} سطرًا`);
   const out = [];
   value.forEach((line, i) => {
     const n = i + 1;
@@ -135,7 +135,7 @@ function createNasheeds({ nasheeds, bin, audit, now = () => new Date() }) {
   const trashHooks = {
     async restore(entry) {
       const doc = entry?.data || {};
-      const exists = { ok: false, status: 409, code: "EXISTS", message: "النشيد موجود مسبقًا" };
+      const exists = { ok: false, status: 409, code: "EXISTS", message: "الأنشودة موجودة مسبقًا" };
       if (rows(await nasheeds.get({ _id: String(doc._id) })).length) return exists;
       try {
         await nasheeds.create(doc);

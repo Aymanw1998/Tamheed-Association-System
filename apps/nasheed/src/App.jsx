@@ -5,6 +5,7 @@ import Library from "./screens/Library.jsx";
 import Read from "./screens/Read.jsx";
 import Edit from "./screens/Edit.jsx";
 import Build from "./screens/Build.jsx";
+import Trash from "./screens/Trash.jsx";
 import SignIn from "./screens/SignIn.jsx";
 import WaveHero from "./ui/WaveHero.jsx";
 
@@ -14,12 +15,14 @@ import WaveHero from "./ui/WaveHero.jsx";
 //   /            the library        /n/:id       one nasheed
 //   /new         a new nasheed      /n/:id/edit  edit one
 //   /build       build a list       /login       staff sign-in
+//   /trash       «سلة المحذوفات» (nasheeds.delete, owner 2026-11-30)
 const ID = "([0-9a-fA-F]{24})";
 
 function Screen({ path }) {
   if (path === "/login") return <SignIn />;
   if (path === "/new") return <StaffOnly need="nasheeds.create"><Edit /></StaffOnly>;
   if (path === "/build") return <StaffOnly><Build /></StaffOnly>;
+  if (path === "/trash") return <StaffOnly need="nasheeds.delete"><Trash /></StaffOnly>;
   let m = path.match(new RegExp(`^/n/${ID}/edit$`));
   if (m) return <StaffOnly need="nasheeds.edit"><Edit id={m[1]} /></StaffOnly>;
   m = path.match(new RegExp(`^/n/${ID}$`));

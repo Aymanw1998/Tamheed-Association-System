@@ -6,6 +6,7 @@ import NasheedLines from "../ui/NasheedLines.jsx";
 import { confirmDelete, deleteWithUndo } from "../ui/deleteNasheed";
 import { toast } from "../ui/toast.jsx";
 import { buildNasheedPdf, sharePdf, printPdf, pdfFileName } from "../pdf";
+import { FONTS, readFont, saveFont } from "../ui/fonts";
 
 // One nasheed for reading on a phone (owner, 2026-11-27), laid out like the
 // PDF. The manager also gets «تعديل» and «حذف». Anyone signed in (who may
@@ -17,6 +18,9 @@ export default function Read({ id }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(null);
+  // «الخط» (owner, 2026-12-01): the reader picks the font; kept on this device.
+  const [font, setFont] = useState(readFont);
+  const pick = (f) => { saveFont(f.id); setFont(f); setReady(null); };
   // The nasheed the PDF is being made for: a PDF finished after moving to
   // another nasheed is dropped.
   const current = useRef(id);
@@ -29,7 +33,7 @@ export default function Read({ id }) {
     setReady(null);
     api.getPublic(id).then((res) => {
       if (!alive) return;
-      if (!res.ok) setError(api.errorText(res, { NOT_FOUND: "النشيد غير موجود" }));
+      if (!res.ok) setError(api.errorText(res, { NOT_FOUND: "الأنشودة غير موجودة" }));
       else setNasheed(res.data.nasheed);
     });
     return () => { alive = false; };
@@ -46,7 +50,7 @@ export default function Read({ id }) {
     setReady(null);
     const made = id;
     try {
-      const blob = await buildNasheedPdf({ heading: "", nasheeds: [{ title: nasheed.title, lines: nasheed.lines }] });
+      const blob = await buildNasheedPdf({ heading: "", nasheeds: [{ title: nasheed.title, lines: nasheed.lines }], font: font.family });
       if (current.current === made) setReady({ blob, name: pdfFileName(nasheed.title) });
     } catch {
       toast.error("تعذّر إنشاء ملف PDF. حاول مرة أخرى.");
@@ -73,8 +77,14 @@ export default function Read({ id }) {
   return (
     <article className="page read">
       <p className="back"><Link to="/">كل الأناشيد</Link></p>
-      <h1 className="read-title">{nasheed.title}</h1>
-      <NasheedLines lines={nasheed.lines} size={19} />
+      <div className="row font-pick" role="group" aria-label="الخط">
+        <span className="muted">الخط:</span>
+        {FONTS.map((f) => (
+          <button key={f.id} type="button" aria-pressed={f.id === font.id} className={f.id === font.id ? "primary" : ""} style={{ fontFamily: f.family }} onClick={() => pick(f)}>{f.name}</button>
+        ))}
+      </div>
+      <h1 className="read-title" style={{ fontFamily: font.family }}>{nasheed.title}</h1>
+      <NasheedLines lines={nasheed.lines} size={25} font={font.family} />
       {user && (
         <div className="row actions">
           {can(user, "nasheeds.edit") && <Link to={`/n/${nasheed._id}/edit`} className="button">تعديل</Link>}

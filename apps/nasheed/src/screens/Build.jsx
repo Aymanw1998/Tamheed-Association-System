@@ -4,6 +4,7 @@ import { Link } from "../router.jsx";
 import { toast } from "../ui/toast.jsx";
 import { byTitle, matches } from "../arabic";
 import { buildNasheedPdf, sharePdf, printPdf, pdfFileName, HEADING_MAX } from "../pdf";
+import { readFont } from "../ui/fonts";
 
 // Build a list for a performance or a rehearsal (owner, 2026-11-27): pick
 // nasheeds from the library, put them in order, type a heading if wanted, and
@@ -56,7 +57,7 @@ export default function Build() {
     setReady(null);
     const made = revision.current;
     try {
-      const blob = await buildNasheedPdf({ heading, nasheeds: picked.map(({ title, lines }) => ({ title, lines })) });
+      const blob = await buildNasheedPdf({ heading, nasheeds: picked.map(({ title, lines }) => ({ title, lines })), font: readFont().family });
       if (revision.current === made) setReady({ blob, name: pdfFileName(heading) });
     } catch {
       toast.error("تعذّر إنشاء ملف PDF. حاول مرة أخرى.");

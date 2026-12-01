@@ -9,6 +9,9 @@ const { logWithSource } = require("../../middleware/logger");
 const KEY_OF = { student: "students.delete", vehicle: "vehicles.delete", user: "users.delete", nasheed: "nasheeds.delete" };
 const PURGE_KEY_OF = { student: "students.purge", vehicle: "vehicles.purge", user: "users.purge", nasheed: "nasheeds.purge" };
 const MODULE_OF = { student: "students", vehicle: "vehicles", user: "users", nasheed: "nasheeds" };
+// The main system's bin; deleted nasheeds are in the nasheed site's own bin
+// (owner, 2026-11-30), which is this controller with kinds ["nasheed"].
+const SYSTEM_KINDS = KINDS.filter((kind) => kind !== "nasheed");
 const NOT_FOUND = { ok: false, code: "NOT_FOUND", message: "العنصر غير موجود في سلة المحذوفات" };
 
 const HOOKS = {
@@ -18,8 +21,8 @@ const HOOKS = {
   nasheed: () => require("../../services/nasheeds").nasheedLibrary().trashHooks,
 };
 
-function createTrashController({ bin = defaultBin, audit = defaultAudit, hooks = HOOKS } = {}) {
-  const allowedKinds = (req) => KINDS.filter((kind) => can(req.actor?.permissions, KEY_OF[kind]));
+function createTrashController({ bin = defaultBin, audit = defaultAudit, hooks = HOOKS, kinds = SYSTEM_KINDS } = {}) {
+  const allowedKinds = (req) => kinds.filter((kind) => can(req.actor?.permissions, KEY_OF[kind]));
   const mayPurge = (req, kind) => can(req.actor?.permissions, PURGE_KEY_OF[kind]);
   // A kind may hide some rows (users: the system account, IT users; students:
   // those outside the actor's students). The hook may be async.
@@ -92,4 +95,4 @@ function createTrashController({ bin = defaultBin, audit = defaultAudit, hooks =
   return { list, restore, purge };
 }
 
-module.exports = { createTrashController, KEY_OF, PURGE_KEY_OF, ...createTrashController() };
+module.exports = { createTrashController, KEY_OF, PURGE_KEY_OF, SYSTEM_KINDS, ...createTrashController() };

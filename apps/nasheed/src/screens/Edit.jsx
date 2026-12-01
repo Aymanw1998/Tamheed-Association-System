@@ -44,7 +44,7 @@ function check(title, rows) {
     const first = rows.find((row) => row.kind !== "break");
     return { error: "اكتب سطرًا واحدًا على الأقل", focus: first ? `${first.kind === "verse" ? "sadr" : "text"}-${first.key}` : null };
   }
-  if (lines.length > LIMITS.lines) return { error: `النشيد أطول من ${LIMITS.lines} سطرًا`, focus: null };
+  if (lines.length > LIMITS.lines) return { error: `الأنشودة أطول من ${LIMITS.lines} سطرًا`, focus: null };
   return { lines };
 }
 
@@ -63,7 +63,7 @@ export default function Edit({ id }) {
     let alive = true;
     api.getPublic(id).then((res) => {
       if (!alive) return;
-      if (!res.ok) { setError(api.errorText(res, { NOT_FOUND: "النشيد غير موجود" })); return; }
+      if (!res.ok) { setError(api.errorText(res, { NOT_FOUND: "الأنشودة غير موجودة" })); return; }
       const n = res.data.nasheed;
       setTitle(n.title);
       setRows((n.lines || []).map(withKey));
@@ -115,12 +115,12 @@ export default function Edit({ id }) {
   return (
     <section className="page">
       <p className="back"><Link to={editing ? `/n/${id}` : "/"}>{editing ? "العودة إلى النشيد" : "كل الأناشيد"}</Link></p>
-      <h1>{editing ? "تعديل نشيد" : "إضافة نشيد"}</h1>
+      <h1>{editing ? "تعديل أنشودة" : "إضافة أنشودة"}</h1>
       <form ref={form} className="edit-form" onSubmit={submit} noValidate aria-describedby={error ? "edit-error" : undefined}>
         <label htmlFor="title">العنوان
           <input id="title" data-field="title" value={title} maxLength={LIMITS.title + 20} onChange={(e) => setTitle(e.target.value)} />
         </label>
-        <ol className="line-rows" aria-label="أسطر النشيد">
+        <ol className="line-rows" aria-label="أسطر الأنشودة">
           {rows.map((row, i) => {
             const n = i + 1;
             return (
@@ -154,7 +154,7 @@ export default function Edit({ id }) {
         {error && <p id="edit-error" role="alert" className="error">{error}</p>}
         <div className="row">
           <button type="submit" className="primary" disabled={busy}>{busy ? "جارٍ الحفظ…" : "حفظ"}</button>
-          {editing && <button type="button" className="danger" onClick={remove}>حذف النشيد</button>}
+          {editing && <button type="button" className="danger" onClick={remove}>حذف الأنشودة</button>}
         </div>
       </form>
     </section>

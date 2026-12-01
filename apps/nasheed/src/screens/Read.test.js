@@ -22,12 +22,13 @@ afterEach(async () => { await unmountAll(); jest.clearAllMocks(); });
 
 const render = async (id = ID) => { const c = await mount(<SessionProvider><Read id={id} /></SessionProvider>); await flush(); return c; };
 
-test("the read page shows the title and the lines, with a reading size of at least 18px", async () => {
+test("the read page shows the title and the lines, the verses at 25px", async () => {
   api.getMe.mockImplementation(() => fail(401, {}));
   const c = await render();
   expect(c.querySelector("h1").textContent).toBe(NASHEED.title);
   expect(c.querySelector(".nasheed-lines").textContent).toContain("أَوْقَدْتَ");
-  expect(parseFloat(c.querySelector(".nasheed-lines").style.fontSize)).toBeGreaterThanOrEqual(18);
+  // Owner, 2026-12-01: verses 25px everywhere (page and PDF).
+  expect(c.querySelector(".nasheed-lines").style.fontSize).toBe("25px");
 });
 
 test("a guest sees no edit or delete on the read page; staff do", async () => {
@@ -57,11 +58,11 @@ test("a user who may only edit sees «تعديل» and no «حذف»; one who ma
   expect(byText(c, "button", "حذف")).toBeDefined();
 });
 
-test("an unknown id shows «النشيد غير موجود» with a link back", async () => {
+test("an unknown id shows «الأنشودة غير موجودة» with a link back", async () => {
   api.getMe.mockImplementation(() => fail(401, {}));
-  api.getPublic.mockImplementation(() => fail(404, { code: "NOT_FOUND", message: "النشيد غير موجود" }));
+  api.getPublic.mockImplementation(() => fail(404, { code: "NOT_FOUND", message: "الأنشودة غير موجودة" }));
   const c = await render("b".repeat(24));
-  expect(c.textContent).toContain("النشيد غير موجود");
+  expect(c.textContent).toContain("الأنشودة غير موجودة");
   expect(byText(c, "a", "كل الأناشيد").getAttribute("href")).toBe("/");
 });
 
@@ -73,7 +74,7 @@ test("signed in, «إنشاء PDF» makes a PDF of this nasheed alone; «مشا�
   const c = await render();
   expect(button(c, "مشاركة")).toBeUndefined();
   await click(button(c, "إنشاء PDF"));
-  expect(pdf.buildNasheedPdf).toHaveBeenCalledWith({ heading: "", nasheeds: [{ title: NASHEED.title, lines: NASHEED.lines }] });
+  expect(pdf.buildNasheedPdf).toHaveBeenCalledWith({ heading: "", nasheeds: [{ title: NASHEED.title, lines: NASHEED.lines }], font: expect.stringContaining("IBM Plex Sans Arabic") });
   expect(pdf.sharePdf).not.toHaveBeenCalled();
   await click(button(c, "مشاركة"));
   expect(pdf.sharePdf).toHaveBeenCalledWith(expect.any(Blob), `أناشيد - ${NASHEED.title}.pdf`);
@@ -95,4 +96,32 @@ test("a PDF that fails to draw says so and offers no share", async () => {
   await click(button(c, "إنشاء PDF"));
   expect(toastText()).toContain("تعذّر إنشاء ملف PDF");
   expect(button(c, "مشاركة")).toBeUndefined();
+});
+
+// Owner, 2026-12-01: the reader picks the font; it is kept on this device and
+// the PDF made here uses it.
+test("«الخط» changes the font of the title and verses, is remembered, and goes into the PDF", async () => {
+  window.localStorage.clear();
+  api.getMe.mockImplementation(() => ok({ user: { name: "منشد", permissions: ["nasheeds.edit"] } }));
+  let c = await render();
+  const group = c.querySelector("[role=group][aria-label='الخط']");
+  expect(byText(group, "button", "عادي").getAttribute("aria-pressed")).toBe("true");
+  await click(byText(group, "button", "أميري"));
+  expect(byText(group, "button", "أميري").getAttribute("aria-pressed")).toBe("true");
+  expect(c.querySelector(".nasheed-lines").style.fontFamily).toContain("Amiri");
+  expect(c.querySelector("h1").style.fontFamily).toContain("Amiri");
+  await click(button(c, "إنشاء PDF"));
+  expect(pdf.buildNasheedPdf.mock.calls[0][0].font).toContain("Amiri");
+  await unmountAll();
+  c = await render();
+  expect(c.querySelector(".nasheed-lines").style.fontFamily).toContain("Amiri");
+  window.localStorage.clear();
+});
+
+test("with storage blocked the page still opens in the default font", async () => {
+  api.getMe.mockImplementation(() => fail(401, {}));
+  const spy = jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
+  const c = await render();
+  expect(c.querySelector(".nasheed-lines").style.fontFamily).toContain("IBM Plex Sans Arabic");
+  spy.mockRestore();
 });

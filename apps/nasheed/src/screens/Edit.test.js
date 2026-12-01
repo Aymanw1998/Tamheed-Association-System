@@ -100,13 +100,13 @@ test("save sends the trimmed title and lines (empty rows dropped) and opens the 
 });
 
 test("an edit sends the loaded updatedAt; a STALE answer keeps the typed text", async () => {
-  api.updateNasheed.mockImplementation(() => fail(409, { code: "STALE", message: "تغيّر النشيد في هذه الأثناء. أعد التحميل." }));
+  api.updateNasheed.mockImplementation(() => fail(409, { code: "STALE", message: "تغيّرت الأنشودة في هذه الأثناء. أعد التحميل." }));
   window.history.replaceState(null, "", `/n/${ID}/edit`);
   const c = await render(ID);
   await type(c.querySelector("#title"), "عنوان آخر");
   await save(c);
   expect(api.updateNasheed).toHaveBeenCalledWith(ID, expect.objectContaining({ title: "عنوان آخر", updatedAt: STORED.updatedAt }));
-  expect(c.querySelector("[role=alert]").textContent).toBe("تغيّر النشيد في هذه الأثناء. أعد التحميل.");
+  expect(c.querySelector("[role=alert]").textContent).toBe("تغيّرت الأنشودة في هذه الأثناء. أعد التحميل.");
   expect(c.querySelector("#title").value).toBe("عنوان آخر");
   expect(window.location.pathname).toBe(`/n/${ID}/edit`);
 });
@@ -118,14 +118,14 @@ test("delete asks first, then goes to the list with «تراجع» for 8 seconds
   api.deleteNasheed.mockImplementation(() => ok({ trashId: "t1" }));
   api.restoreNasheed.mockImplementation(() => ok({ id: ID }));
   const c = await render(ID);
-  await click(button(c, "حذف النشيد"));
+  await click(button(c, "حذف الأنشودة"));
   expect(api.deleteNasheed).not.toHaveBeenCalled();
 
   confirm.mockReturnValueOnce(true);
-  await click(button(c, "حذف النشيد"));
+  await click(button(c, "حذف الأنشودة"));
   expect(api.deleteNasheed).toHaveBeenCalledWith(ID);
   expect(window.location.pathname).toBe("/");
-  expect(toastText()).toContain("نُقل النشيد إلى سلة المحذوفات");
+  expect(toastText()).toContain("نُقلت الأنشودة إلى سلة المحذوفات");
   const undo = [...document.body.querySelectorAll("button")].find((b) => b.textContent === "تراجع");
   await click(undo);
   expect(api.restoreNasheed).toHaveBeenCalledWith("t1");

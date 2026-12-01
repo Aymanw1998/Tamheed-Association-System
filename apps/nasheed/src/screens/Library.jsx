@@ -5,7 +5,7 @@ import { can, useSession } from "../session.jsx";
 import { byTitle, matches } from "../arabic";
 
 // Every nasheed, A–Z, with a search over the title and every line (owner,
-// 2026-11-27). Anyone may read; the manager also sees «إضافة نشيد» and
+// 2026-11-27). Anyone may read; the manager also sees «إضافة أنشودة» and
 // «بناء قائمة».
 export default function Library() {
   const { user } = useSession();
@@ -29,8 +29,9 @@ export default function Library() {
         <h1>الأناشيد</h1>
         {user && (
           <div className="row">
-            {can(user, "nasheeds.create") && <Link to="/new" className="button primary">إضافة نشيد</Link>}
+            {can(user, "nasheeds.create") && <Link to="/new" className="button primary">إضافة أنشودة</Link>}
             <Link to="/build" className="button">بناء قائمة</Link>
+            {can(user, "nasheeds.delete") && <Link to="/trash" className="button">سلة المحذوفات</Link>}
           </div>
         )}
       </div>

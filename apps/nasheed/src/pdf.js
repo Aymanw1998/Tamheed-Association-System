@@ -111,8 +111,8 @@ function splitBlock(block, pageHeight) {
   block.remove();
 }
 
-const HEADING = { textAlign: "center", fontSize: "26px", fontWeight: 800, margin: "0 0 18px", color: "#0b2a3a" };
-const TITLE = { display: "flex", justifyContent: "center", gap: "0.4em", fontSize: "21px", fontWeight: 700, margin: "0 0 10px", color: "#1d4a63" };
+const HEADING = { textAlign: "center", fontSize: "36px", fontWeight: 800, margin: "0 0 18px", color: "#0b2a3a" };
+const TITLE = { display: "flex", justifyContent: "center", gap: "0.4em", fontSize: "30px", fontWeight: 700, margin: "0 0 32px", color: "#1d4a63" };
 const BLOCK = { padding: "0 0 26px" };
 
 function Blocks({ heading, nasheeds }) {
@@ -125,21 +125,22 @@ function Blocks({ heading, nasheeds }) {
               does not place a number inside Arabic text the way the browser does.
               One nasheed alone has no number (owner, 2026-11-30). */}
           <h2 style={TITLE}>{nasheeds.length > 1 && <span>{`${i + 1}.`}</span>}<span>{n.title}</span></h2>
-          <NasheedLines lines={n.lines} size={16} />
+          <NasheedLines lines={n.lines} size={25} />
         </div>
       ))}
     </>
   );
 }
 
-const pageStyle = (el) => {
+const DEFAULT_FONT = "'IBM Plex Sans Arabic', 'IBM Plex Sans', Arial, sans-serif";
+const pageStyle = (el, font = DEFAULT_FONT) => {
   Object.assign(el.style, {
     width: `${PAGE.width}px`,
     boxSizing: "border-box",
     padding: `${PAGE.margin}px`,
     background: "#ffffff",
     color: "#111111",
-    fontFamily: "'IBM Plex Sans Arabic', 'IBM Plex Sans', Arial, sans-serif",
+    fontFamily: font,
   });
   el.setAttribute("dir", "rtl");
   return el;
@@ -162,10 +163,11 @@ function addCanvas(doc, canvas, first) {
   } while (offset < heightMm - MARGIN_MM);
 }
 
-export async function buildNasheedPdf({ heading = "", nasheeds = [] }) {
+// font: the reader's chosen font (owner, 2026-12-01); the default otherwise.
+export async function buildNasheedPdf({ heading = "", nasheeds = [], font = DEFAULT_FONT }) {
   // Loaded only when a PDF is made: most visitors only read.
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import("html2canvas"), import("jspdf")]);
-  const root = pageStyle(document.createElement("div"));
+  const root = pageStyle(document.createElement("div"), font);
   root.setAttribute("data-pdf-root", "");
   Object.assign(root.style, { position: "fixed", top: "0", left: "-10000px", zIndex: "-1" });
   document.body.appendChild(root);
@@ -175,7 +177,7 @@ export async function buildNasheedPdf({ heading = "", nasheeds = [] }) {
     if (document.fonts?.ready) await document.fonts.ready;
     const pageHeight = PAGE.height - 2 * PAGE.margin;
     // Copies, cut here, so the nodes React drew are left as React drew them.
-    const work = pageStyle(document.createElement("div"));
+    const work = pageStyle(document.createElement("div"), font);
     root.querySelectorAll("[data-block]").forEach((b) => work.appendChild(b.cloneNode(true)));
     root.appendChild(work);
     [...work.children].forEach((b) => { if (heightOf(b) > pageHeight) splitBlock(b, pageHeight); });
@@ -184,7 +186,7 @@ export async function buildNasheedPdf({ heading = "", nasheeds = [] }) {
 
     const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
     for (let p = 0; p < pages.length; p += 1) {
-      const page = pageStyle(document.createElement("div"));
+      const page = pageStyle(document.createElement("div"), font);
       pages[p].forEach((i) => page.appendChild(blocks[i].cloneNode(true)));
       root.appendChild(page);
       const canvas = await html2canvas(page, { scale: 2, useCORS: true, backgroundColor: "#ffffff" });

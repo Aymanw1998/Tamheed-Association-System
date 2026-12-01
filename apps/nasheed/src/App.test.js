@@ -11,6 +11,7 @@ jest.mock("./api", () => ({
   login: jest.fn(),
   logout: jest.fn(),
   listPublic: jest.fn(),
+  listTrash: jest.fn(),
 }));
 
 const NASHEED = { _id: "a".repeat(24), title: "أوقدت في قلبي هواك", lines: [{ kind: "verse", sadr: "ص", ajuz: "ع" }], updatedAt: "2026-11-27T10:00:00.000Z" };
@@ -29,7 +30,7 @@ test("a guest sees the list and a «دخول» link", async () => {
   const signIn = byText(c, "a", "دخول");
   expect(signIn).toBeDefined();
   expect(signIn.getAttribute("href")).toBe("/login?next=%2F");
-  expect(byText(c, "a", "إضافة نشيد")).toBeUndefined();
+  expect(byText(c, "a", "إضافة أنشودة")).toBeUndefined();
 });
 
 test.each(["/new", `/n/${"a".repeat(24)}/edit`, "/build"])("a guest opening %s is sent to /login with next", async (path) => {
@@ -90,7 +91,7 @@ test("an empty ID number or password is not sent", async () => {
 test("a signed-in user sees the staff buttons and can sign out", async () => {
   api.getMe.mockImplementation(() => ok({ user: { name: "منشد", permissions: ["nasheeds.create", "nasheeds.delete", "nasheeds.edit", "nasheeds.purge"] } }));
   const c = await mount(<App />);
-  expect(byText(c, "a", "إضافة نشيد")).toBeDefined();
+  expect(byText(c, "a", "إضافة أنشودة")).toBeDefined();
   expect(byText(c, "a", "بناء قائمة")).toBeDefined();
   await click(button(c, "خروج"));
   expect(api.logout).toHaveBeenCalled();
@@ -121,12 +122,12 @@ test("the sign-in page opens under the same header with the logo", async () => {
 });
 
 // Codex, 2026-11-28, finding 3: a user who may edit but not add sees no
-// «إضافة نشيد», and /new tells him so instead of showing the form; the list
+// «إضافة أنشودة», and /new tells him so instead of showing the form; the list
 // builder is open to anyone signed in.
-test("without nasheeds.create there is no «إضافة نشيد» and /new shows no form", async () => {
+test("without nasheeds.create there is no «إضافة أنشودة» and /new shows no form", async () => {
   api.getMe.mockImplementation(() => ok({ user: { name: "محرر", permissions: ["nasheeds.edit"] } }));
   let c = await mount(<App />);
-  expect(byText(c, "a", "إضافة نشيد")).toBeUndefined();
+  expect(byText(c, "a", "إضافة أنشودة")).toBeUndefined();
   expect(byText(c, "a", "بناء قائمة")).toBeDefined();
   await unmountAll();
   window.history.replaceState(null, "", "/new");
@@ -134,4 +135,27 @@ test("without nasheeds.create there is no «إضافة نشيد» and /new shows
   expect(window.location.pathname).toBe("/new");
   expect(c.querySelector("textarea, form.edit-form, #title")).toBeNull();
   expect(c.textContent).toContain("ليس لديك صلاحية");
+});
+
+// Owner, 2026-11-30: «سلة المحذوفات» is on the nasheed site, for nasheeds.delete.
+test("«سلة المحذوفات» shows on the library and opens /trash only with nasheeds.delete", async () => {
+  api.listTrash.mockImplementation(() => ok({ items: [] }));
+  api.getMe.mockImplementation(() => ok({ user: { name: "محرر", permissions: ["nasheeds.edit"] } }));
+  let c = await mount(<App />);
+  expect(byText(c, "a", "سلة المحذوفات")).toBeUndefined();
+  await unmountAll();
+  window.history.replaceState(null, "", "/trash");
+  c = await mount(<App />);
+  expect(c.textContent).toContain("ليس لديك صلاحية");
+  expect(api.listTrash).not.toHaveBeenCalled();
+  await unmountAll();
+
+  api.getMe.mockImplementation(() => ok({ user: { name: "حاذف", permissions: ["nasheeds.delete"] } }));
+  window.history.replaceState(null, "", "/");
+  c = await mount(<App />);
+  expect(byText(c, "a", "سلة المحذوفات").getAttribute("href")).toBe("/trash");
+  await click(byText(c, "a", "سلة المحذوفات"));
+  expect(window.location.pathname).toBe("/trash");
+  expect(c.querySelector("h1").textContent).toBe("سلة المحذوفات");
+  expect(api.listTrash).toHaveBeenCalled();
 });

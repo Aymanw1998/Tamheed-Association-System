@@ -105,3 +105,10 @@ test("/lessons/displays needs displays.manage only", () => {
   expect(canAccessPath("/lessons/displays", ["displays.manage"])).toBe(true);
   expect(canAccessPath("/lessons/displays", ["lessons.view", "calendar.view"])).toBe(false);
 });
+
+// Owner, 2026-11-30: deleted nasheeds are in the nasheed site's own bin, so
+// nasheeds.delete alone no longer opens the system's «سلة المحذوفات».
+test("the system bin opens for a students, vehicles or staff delete key, not for nasheeds.delete", () => {
+  expect(canAccessPath("/trash", ["students.delete"])).toBe(true);
+  expect(canAccessPath("/trash", ["nasheeds.delete", "nasheeds.purge"])).toBe(false);
+});

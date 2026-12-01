@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 
 const { createRecycleBin, KEEP_DAYS } = require("../services/recycleBin");
-const { createTrashController } = require("../Entities/Trash/Trash.controller");
+const { createTrashController, SYSTEM_KINDS } = require("../Entities/Trash/Trash.controller");
 const { auditStub } = require("./helpers/auditStub");
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -176,6 +176,7 @@ test("a student row outside the actor's students can be neither seen, restored n
 });
 
 /* ---------- owner, 2026-11-27: nasheeds in the bin ---------- */
+// Owner, 2026-11-30: the nasheed site has its own bin, for nasheeds only.
 test("a nasheed goes to the bin and is listed and restored only for a nasheeds.delete holder", async () => {
   const model = memoryModel();
   const calls = [];
@@ -183,7 +184,7 @@ test("a nasheed goes to the bin and is listed and restored only for a nasheeds.d
   const bin = createRecycleBin({ model, hooks, now: () => NOW });
   const id = await bin.put("nasheed", { refId: "n1", label: "أوقدت", data: { _id: "n1" } });
   const audit = auditStub();
-  const controller = createTrashController({ bin, hooks, audit: audit.deps["../../utils/audit"].audit });
+  const controller = createTrashController({ bin, hooks, audit: audit.deps["../../utils/audit"].audit, kinds: ["nasheed"] });
 
   const hidden = makeRes();
   await controller.list(actor("students.delete"), hidden);
@@ -211,4 +212,23 @@ test("a nasheed goes to the bin and is listed and restored only for a nasheeds.d
   assert.equal(restored.statusCode, 200);
   assert.deepEqual(calls, ["n1"]);
   assert.equal(audit.find({ module: "nasheeds", action: "restore" }).length, 1);
+});
+
+// Owner, 2026-11-30: deleted nasheeds are only in the nasheed site's bin; the
+// main system's bin no longer lists, restores or purges them.
+test("the main system's bin does not show or act on nasheeds, even for a nasheeds.delete holder", async () => {
+  const model = memoryModel();
+  const hooks = { nasheed: { async restore() { return { ok: true }; }, async purge() { return { failed: 0 }; } } };
+  const bin = createRecycleBin({ model, hooks, now: () => NOW });
+  const id = await bin.put("nasheed", { refId: "n1", label: "أوقدت", data: { _id: "n1" } });
+  const controller = createTrashController({ bin, hooks, audit: auditStub().deps["../../utils/audit"].audit, kinds: SYSTEM_KINDS });
+  assert.ok(!SYSTEM_KINDS.includes("nasheed"));
+  const shown = makeRes();
+  await controller.list(actor("nasheeds.delete", "nasheeds.purge"), shown);
+  assert.deepEqual(shown.body.items, []);
+  for (const action of ["restore", "purge"]) {
+    const res = makeRes();
+    await controller[action]({ ...actor("nasheeds.delete", "nasheeds.purge"), params: { id } }, res);
+    assert.equal(res.statusCode, 404, action);
+  }
 });

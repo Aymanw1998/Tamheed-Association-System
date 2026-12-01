@@ -282,16 +282,21 @@ button:active:not(:disabled) { transform: scale(0.97); }
   .library-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
   .library-list .row-link { height: 100%; min-height: 64px; display: flex; align-items: center; font-size: var(--fs-lg); }
   .read { max-width: 880px; }
-  .read-title { font-size: 34px; }
-  .read .nasheed-lines { font-size: 24px !important; }
+  .read-title { font-size: 30px; }
+  .read .nasheed-lines { font-size: 25px !important; }
 }
 @media (prefers-reduced-motion: reduce) { .wave-ring, .wave-letters span { animation: none; } .wave-ring { opacity: .35; } .wave-letters span { bottom: 20px; } }
 a.button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 10px 16px; border-radius: var(--radius-md); border: 1px solid var(--color-border-strong); background: var(--color-surface); color: var(--color-text-primary); font-size: var(--fs-sm); font-weight: 600; text-decoration: none; }
 a.button.primary { background: var(--color-primary-500); border-color: transparent; color: var(--color-text-on-primary); }
 .read { max-width: 760px; }
 .read .back { margin-bottom: var(--space-3); }
-.read-title { text-align: center; color: var(--color-primary-700); }
+/* Owner, 2026-12-01: the title 30px and the verses 25px everywhere, with a
+   clear space between the title and the verses (page and PDF). */
+.read-title { text-align: center; color: var(--color-primary-700); font-size: 30px; margin-bottom: 32px; }
 .read .actions { margin-top: var(--space-5); }
+/* «الخط» (owner, 2026-12-01): the reader's font, small buttons that wrap on a phone. */
+.font-pick { flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-bottom: var(--space-4); }
+.font-pick button { min-height: 36px; padding: 6px 12px; }
 /* The edit form: one row per line. */
 .line-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
 /* On a phone the fields take the whole width and the row buttons go under them. */
@@ -313,3 +318,8 @@ a.button.primary { background: var(--color-primary-500); border-color: transpare
 .picked li { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .picked li .grow { flex: 1; }
 .picked li button { min-height: 36px; padding: 6px 10px; }
+
+/* «سلة المحذوفات» (owner, 2026-11-30): when and by whom, under the title. */
+.trash-item { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.trash-meta { font-size: 0.85em; }
+.trash-actions { margin-top: 6px; }

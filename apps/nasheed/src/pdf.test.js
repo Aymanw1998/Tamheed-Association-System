@@ -208,3 +208,26 @@ test("a PDF of one nasheed shows its title without a number (owner, 2026-11-30)"
   expect(seen).toContain("الوحيد");
   expect(seen).not.toContain("1.");
 });
+
+test("the PDF uses the site's sizes: a nasheed title 30px and its verses 25px (owner, 2026-12-01)", async () => {
+  const sizes = [];
+  html2canvas.mockImplementation(async (el) => {
+    const title = el.querySelector("h2");
+    const lines = el.querySelector(".nasheed-lines");
+    if (title) sizes.push(title.style.fontSize);
+    if (lines) sizes.push(lines.style.fontSize);
+    return { width: PAGE.width * 2, height: 400, toDataURL: () => "data:image/png;base64,AAAA" };
+  });
+  await buildNasheedPdf({ heading: "", nasheeds: [{ title: "الوحيد", lines: [{ kind: "verse", sadr: "ص", ajuz: "ع" }] }] });
+  expect(sizes).toContain("30px");
+  expect(sizes).toContain("25px");
+});
+
+// Owner, 2026-12-01: the PDF is drawn in the reader's chosen font.
+test("buildNasheedPdf draws in the font it is given", async () => {
+  const fonts = [];
+  html2canvas.mockImplementation(async (el) => { fonts.push(el.style.fontFamily); return { width: PAGE.width * 2, height: 400, toDataURL: () => "data:image/png;base64,AAAA" }; });
+  await buildNasheedPdf({ heading: "", nasheeds: [{ title: "أ", lines: [{ kind: "center", text: "الله" }] }], font: "'Amiri', serif" });
+  expect(fonts.length).toBeGreaterThan(0);
+  fonts.forEach((f) => expect(f).toContain("Amiri"));
+});

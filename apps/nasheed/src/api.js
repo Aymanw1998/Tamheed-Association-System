@@ -54,3 +54,9 @@ export const createNasheed = (body) => send("POST", "/", body);
 export const updateNasheed = (id, body) => send("PUT", `/${enc(id)}`, body);
 export const deleteNasheed = (id) => call(`/${enc(id)}`, { method: "DELETE" });
 export const restoreNasheed = (trashId) => send("POST", `/restore/${enc(trashId)}`);
+
+// «سلة المحذوفات» of the nasheed site (owner, 2026-11-30): nasheeds.delete to
+// see and restore, nasheeds.purge to delete for good.
+export const listTrash = () => call("/trash");
+export const restoreFromTrash = (id) => send("POST", `/trash/${enc(id)}/restore`);
+export const purgeFromTrash = (id) => call(`/trash/${enc(id)}`, { method: "DELETE" });

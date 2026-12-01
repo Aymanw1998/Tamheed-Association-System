@@ -23,7 +23,7 @@ const limitLogin = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, scope: "nashee
 const nasheedJson = express.json({ limit: "512kb" });
 
 const SERVER_ERROR = "حدث خطأ غير متوقع، حاول مرة أخرى";
-const NOT_IN_BIN = { ok: false, code: "NOT_FOUND", message: "النشيد غير موجود في سلة المحذوفات" };
+const NOT_IN_BIN = { ok: false, code: "NOT_FOUND", message: "الأنشودة غير موجودة في سلة المحذوفات" };
 
 const handle = (work) => async (req, res) => {
   try {
@@ -35,7 +35,7 @@ const handle = (work) => async (req, res) => {
   }
 };
 
-function createNasheedRouter({ library, bin, auth, requireNasheed, audit }) {
+function createNasheedRouter({ library, bin, trash, auth, requireNasheed, audit }) {
   const router = express.Router();
   router.use(requireNasheedHost, (req, res, next) => {
     res.set("Cache-Control", "no-store");
@@ -56,8 +56,15 @@ function createNasheedRouter({ library, bin, auth, requireNasheed, audit }) {
   router.put("/:id", requireNasheed, requirePermission("nasheeds.edit"), handle(async (req) => ({ nasheed: await library().update(req.params.id, req.body || {}, req) })));
   router.delete("/:id", requireNasheed, requirePermission("nasheeds.delete"), handle((req) => library().remove(req.params.id, req)));
 
-  // The «تراجع» right after a delete; older ones are restored from
-  // «سلة المحذوفات» in the main system.
+  // «سلة المحذوفات» of the nasheed site (owner, 2026-11-30): nasheeds only, and
+  // no longer in the main system's bin. Seeing and restoring need
+  // nasheeds.delete; deleting for good also needs nasheeds.purge (the
+  // controller checks both). "/:id" above takes one segment, so never these.
+  router.get("/trash", requireNasheed, requirePermission("nasheeds.delete"), (req, res) => trash().list(req, res));
+  router.post("/trash/:id/restore", requireNasheed, requirePermission("nasheeds.delete"), (req, res) => trash().restore(req, res));
+  router.delete("/trash/:id", requireNasheed, requirePermission("nasheeds.purge"), (req, res) => trash().purge(req, res));
+
+  // The «تراجع» right after a delete; older ones are restored from the bin above.
   router.post("/restore/:trashId", requireNasheed, requirePermission("nasheeds.delete"), async (req, res) => {
     try {
       const entry = await bin().get(req.params.trashId);
@@ -78,11 +85,13 @@ function createNasheedRouter({ library, bin, auth, requireNasheed, audit }) {
 }
 
 // Loaded on first use, so requiring this router does not pull in the database layer.
+let nasheedTrash = null;
 function defaultRouter() {
   const { requireNasheed } = require("../../middleware/requireNasheed");
   return createNasheedRouter({
     library: () => require("../../services/nasheeds").nasheedLibrary(),
     bin: () => require("../../services/recycleBin").recycleBin,
+    trash: () => nasheedTrash || (nasheedTrash = require("../Trash/Trash.controller").createTrashController({ kinds: ["nasheed"] })),
     auth: require("./Nasheed.auth"),
     requireNasheed,
     audit: require("../../utils/audit").audit,

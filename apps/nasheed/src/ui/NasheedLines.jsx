@@ -11,9 +11,9 @@ const BREAK = { textAlign: "center", letterSpacing: "0.3em", margin: "0.4em 0" }
 const SADR = { textAlign: "center", overflowWrap: "anywhere" };
 const AJUZ = { textAlign: "center", overflowWrap: "anywhere" };
 
-export default function NasheedLines({ lines = [], size = 20 }) {
+export default function NasheedLines({ lines = [], size = 20, font }) {
   return (
-    <div className="nasheed-lines" dir="rtl" style={{ fontSize: `${size}px`, lineHeight: 1.9 }}>
+    <div className="nasheed-lines" dir="rtl" style={{ fontSize: `${size}px`, lineHeight: 1.9, ...(font ? { fontFamily: font } : {}) }}>
       {lines.map((line, i) => {
         if (line.kind === "verse") {
           return (

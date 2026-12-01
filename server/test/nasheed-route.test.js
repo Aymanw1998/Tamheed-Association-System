@@ -29,6 +29,13 @@ async function setup({ keys = ALL_KEYS } = {}) {
     async get(id) { return { t1: { _id: "t1", kind: "nasheed", refId: ID, label: "أوقدت" }, t2: { _id: "t2", kind: "student", refId: "s" } }[id] || null; },
     async restore(entry) { calls.push(`restore:${entry._id}`); return { ok: true }; },
   };
+  // The nasheed site's own bin (owner, 2026-11-30): the trash controller
+  // limited to nasheeds; here a stub that records what reached it.
+  const trash = {
+    list: (req, res) => { calls.push("trash.list"); res.json({ ok: true, items: [] }); },
+    restore: (req, res) => { calls.push(`trash.restore:${req.params.id}`); res.json({ ok: true }); },
+    purge: (req, res) => { calls.push(`trash.purge:${req.params.id}`); res.json({ ok: true }); },
+  };
   const signedIn = (req, res, next) => {
     if (!req.cookies?.nasheed_session) return res.status(401).json({ ok: false, code: "NASHEED_SIGNED_OUT" });
     req.actor = { tz: "900000002", name: "منشد", permissions: new Set(keys) };
@@ -44,7 +51,7 @@ async function setup({ keys = ALL_KEYS } = {}) {
   app.use("/api/nasheed", nasheedJson);
   app.use(express.json());
   app.use(cookieParser());
-  app.use("/api/nasheed", createNasheedRouter({ library: () => library, bin: () => bin, auth, requireNasheed: signedIn, audit: { record: async (req, entry) => audits.push(entry) } }));
+  app.use("/api/nasheed", createNasheedRouter({ library: () => library, bin: () => bin, trash: () => trash, auth, requireNasheed: signedIn, audit: { record: async (req, entry) => audits.push(entry) } }));
   const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
   const port = server.address().port;
   // fetch() drops a Host header, so plain http.request.
@@ -71,7 +78,7 @@ async function setup({ keys = ALL_KEYS } = {}) {
 test("every route answers 404 on another host and without NASHEED_HOST", async () => {
   const w = await setup();
   try {
-    for (const [method, path] of [["GET", "/public"], ["GET", `/public/${ID}`], ["POST", "/login"], ["GET", "/me"], ["POST", "/"], ["PUT", `/${ID}`], ["DELETE", `/${ID}`], ["POST", "/restore/t1"]]) {
+    for (const [method, path] of [["GET", "/public"], ["GET", `/public/${ID}`], ["POST", "/login"], ["GET", "/me"], ["POST", "/"], ["PUT", `/${ID}`], ["DELETE", `/${ID}`], ["POST", "/restore/t1"], ["GET", "/trash"], ["POST", "/trash/t1/restore"], ["DELETE", "/trash/t1"]]) {
       assert.equal((await w.call(method, path, { host: "example.test", session: true })).status, 404, `${method} ${path}`);
     }
     const saved = process.env.NASHEED_HOST;
@@ -206,4 +213,37 @@ test("a line with < is stored as typed: xss-clean stays off /api/nasheed and its
   } finally { server.close(); }
   const source = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "server.js"), "utf8");
   assert.match(source, /skipFor\(\[\s*"\/api\/ai\/chat",\s*"\/api\/nasheed\/\*"\s*\],\s*xss\(\)\)/, "server.js keeps xss-clean off the nasheed API");
+});
+
+// Owner, 2026-11-30: «سلة المحذوفات» on the nasheed site, nasheeds only. Seeing
+// and restoring need nasheeds.delete; deleting for good needs nasheeds.purge.
+test("the nasheed bin: list and restore need nasheeds.delete, deleting for good needs nasheeds.purge", async () => {
+  const guest = await setup();
+  try {
+    for (const [method, path] of [["GET", "/trash"], ["POST", "/trash/t1/restore"], ["DELETE", "/trash/t1"]]) {
+      assert.equal((await guest.call(method, path)).status, 401, `${method} ${path}`);
+    }
+  } finally { await guest.close(); }
+
+  const editOnly = await setup({ keys: ["nasheeds.edit"] });
+  try {
+    assert.equal((await editOnly.call("GET", "/trash", { session: true })).status, 403);
+    assert.equal((await editOnly.call("POST", "/trash/t1/restore", { session: true })).status, 403);
+    assert.equal((await editOnly.call("DELETE", "/trash/t1", { session: true })).status, 403);
+    assert.deepEqual(editOnly.calls, []);
+  } finally { await editOnly.close(); }
+
+  const deleter = await setup({ keys: ["nasheeds.delete"] });
+  try {
+    assert.equal((await deleter.call("GET", "/trash", { session: true })).status, 200);
+    assert.equal((await deleter.call("POST", "/trash/t1/restore", { session: true })).status, 200);
+    assert.equal((await deleter.call("DELETE", "/trash/t1", { session: true })).status, 403);
+    assert.deepEqual(deleter.calls, ["trash.list", "trash.restore:t1"]);
+  } finally { await deleter.close(); }
+
+  const purger = await setup({ keys: ["nasheeds.delete", "nasheeds.purge"] });
+  try {
+    assert.equal((await purger.call("DELETE", "/trash/t1", { session: true })).status, 200);
+    assert.deepEqual(purger.calls, ["trash.purge:t1"]);
+  } finally { await purger.close(); }
 });
