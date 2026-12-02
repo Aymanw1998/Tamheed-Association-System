@@ -283,7 +283,6 @@ button:active:not(:disabled) { transform: scale(0.97); }
   .library-list .row-link { height: 100%; min-height: 64px; display: flex; align-items: center; font-size: var(--fs-lg); }
   .read { max-width: 880px; }
   .read-title { font-size: 30px; }
-  .read .nasheed-lines { font-size: 25px !important; }
 }
 @media (prefers-reduced-motion: reduce) { .wave-ring, .wave-letters span { animation: none; } .wave-ring { opacity: .35; } .wave-letters span { bottom: 20px; } }
 a.button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 10px 16px; border-radius: var(--radius-md); border: 1px solid var(--color-border-strong); background: var(--color-surface); color: var(--color-text-primary); font-size: var(--fs-sm); font-weight: 600; text-decoration: none; }

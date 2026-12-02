@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
-import NasheedLines from "./ui/NasheedLines.jsx";
+import NasheedLines, { fitLines } from "./ui/NasheedLines.jsx";
 
 // The list's PDF (owner, 2026-11-27), built in the browser: A4, right to
 // left. The heading first (printed, not stored), then each nasheed with its
@@ -111,6 +111,7 @@ function splitBlock(block, pageHeight) {
   block.remove();
 }
 
+const VERSE_SIZE = 25;
 const HEADING = { textAlign: "center", fontSize: "36px", fontWeight: 800, margin: "0 0 18px", color: "#0b2a3a" };
 const TITLE = { display: "flex", justifyContent: "center", gap: "0.4em", fontSize: "30px", fontWeight: 700, margin: "0 0 32px", color: "#1d4a63" };
 const BLOCK = { padding: "0 0 26px" };
@@ -125,7 +126,7 @@ function Blocks({ heading, nasheeds }) {
               does not place a number inside Arabic text the way the browser does.
               One nasheed alone has no number (owner, 2026-11-30). */}
           <h2 style={TITLE}>{nasheeds.length > 1 && <span>{`${i + 1}.`}</span>}<span>{n.title}</span></h2>
-          <NasheedLines lines={n.lines} size={25} />
+          <NasheedLines lines={n.lines} size={VERSE_SIZE} />
         </div>
       ))}
     </>
@@ -175,6 +176,8 @@ export async function buildNasheedPdf({ heading = "", nasheeds = [], font = DEFA
   try {
     flushSync(() => react.render(<Blocks heading={String(heading || "").trim().slice(0, HEADING_MAX)} nasheeds={nasheeds} />));
     if (document.fonts?.ready) await document.fonts.ready;
+    // Every half on one line (owner, 2026-12-02), now that the font is in.
+    root.querySelectorAll(".nasheed-lines").forEach((el) => fitLines(el, VERSE_SIZE));
     const pageHeight = PAGE.height - 2 * PAGE.margin;
     // Copies, cut here, so the nodes React drew are left as React drew them.
     const work = pageStyle(document.createElement("div"), font);
