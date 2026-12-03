@@ -14,7 +14,7 @@ jest.mock("react-router-dom", () => {
 });
 
 let mockJourney;
-jest.mock("../journey/JourneyProvider", () => ({ useJourney: () => mockJourney }));
+jest.mock("../journey/journeyContext", () => ({ useJourney: () => mockJourney }));
 
 let root;
 let container;

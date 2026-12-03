@@ -2,14 +2,12 @@
 // number and password, then the site's own session (middleware/requireNasheed).
 // No email code: the site holds nasheed words only. Only a staff member who
 // holds a nasheeds key gets in; the system account never does.
-const jwt = require("jsonwebtoken");
 const { isSystemTz } = require("../../utils/permissions");
 const { isLocked, LOCKED_MESSAGE } = require("../../utils/loginLockout");
 const { mustChangePassword, credentialStamp } = require("../../utils/systemPassword");
 const { logWithSource } = require("../../middleware/logger");
 const {
-  NASHEED_COOKIE, NASHEED_SESSION_TYP, NASHEED_SESSION_MS, nasheedKeys,
-  nasheedSecret, nasheedCookieOptions, fullName,
+  NASHEED_COOKIE, nasheedKeys, nasheedSecret, nasheedCookieOptions, fullName, setNasheedSession,
 } = require("../../middleware/requireNasheed");
 
 // Why the sign-in did not start a session (POST /api/nasheed/login).
@@ -51,7 +49,7 @@ function createNasheedAuth(deps = {}) {
       const tz = String(req.body?.tz ?? "").trim();
       const password = typeof req.body?.password === "string" ? req.body.password : "";
       if (!tz || !password) return refuse("BAD_LOGIN");
-      const key = nasheedSecret(); // fails closed before any password is checked
+      nasheedSecret(); // fails closed before any password is checked
 
       const user = await findActiveUser(tz);
       if (!user || isSystemTz(String(user.tz || ""), systemTz())) return refuse("BAD_LOGIN");
@@ -72,11 +70,7 @@ function createNasheedAuth(deps = {}) {
       const keys = nasheedKeys(user);
       if (keys.length === 0) return refuse("NO_ACCESS");
 
-      const token = jwt.sign({ sub: String(user.tz), typ: NASHEED_SESSION_TYP, iat: Math.floor(now() / 1000), cv }, key, {
-        algorithm: "HS256",
-        expiresIn: Math.floor(NASHEED_SESSION_MS / 1000),
-      });
-      res.cookie(NASHEED_COOKIE, token, { ...nasheedCookieOptions(), maxAge: NASHEED_SESSION_MS });
+      setNasheedSession(res, { tz: user.tz, cv, now: now() });
       return res.json({ ok: true, user: { name: fullName(user), permissions: keys } });
     } catch (err) {
       log("Nasheed.login", err);

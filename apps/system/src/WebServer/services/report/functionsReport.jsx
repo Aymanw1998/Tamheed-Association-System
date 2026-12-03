@@ -5,7 +5,6 @@ const namespace = "/report";
 export const getAll = async() => {
     try{
         const {status, data} = await api.get(namespace);
-        console.log("getAll report", status, data);
         if(![200,201].includes(status)) throw new Error('لا توجد تقارير');
         return {ok: true, reports: data.reports || []}
     } catch(err) {
@@ -19,9 +18,7 @@ export const getAll = async() => {
  */
 export const getOne = async(idOrName) => {
     try{
-        console.log("getOne student", idOrName);
         const {status, data} = await api.get(`${namespace}/`+idOrName);
-        console.log("getOne report", status, data);
         if(![200,201].includes(status)) throw new Error('لا يوجد تقرير بهذا المعرّف: ' + idOrName);
         return {ok: true, report: data.report || null}
     } catch(err){
@@ -35,7 +32,6 @@ export const getOne = async(idOrName) => {
  */
 
 export const create = async(payload, {confirm = true} = {}) => {
-    console.log("create student", payload, confirm);
     if(confirm) {
         const ok = await ask("create");
         if(!ok) {
@@ -59,7 +55,6 @@ export const create = async(payload, {confirm = true} = {}) => {
  * @param {{date: Date, attendance: [], title: [], info: String, createdBy: _id}} patch
  */
 export const update= async(idOrName, patch,{confirm = true} = {}) => {
-    console.log("update student", idOrName, patch, confirm);
     if(confirm) {
         const ok = await ask("change");
         if(!ok) {

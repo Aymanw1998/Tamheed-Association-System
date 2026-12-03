@@ -113,9 +113,12 @@ node server/scripts/fetchPortraitModel.js
 
 # A build empties its folder before it compiles: built aside, so a failed build
 # leaves all the sites as they were. Nothing is swapped until all succeeded.
+# No source maps (GENERATE_SOURCEMAP=false, owner 2026-12-03): nothing on the
+# server reads them, they were most of each build folder (System ~6 of 8.7MB),
+# and without them the sites do not hand out their source code.
 build_aside() {
   rm -rf "apps/$1/build.new"
-  BUILD_PATH=build.new npm run build --prefix "apps/$1"
+  GENERATE_SOURCEMAP=false BUILD_PATH=build.new npm run build --prefix "apps/$1"
   test -f "apps/$1/build.new/index.html"
 }
 
@@ -162,6 +165,14 @@ swap_in nasheed
 SITES_STATE="The new version of the sites is in place; the server was not restarted yet."
 step "Sites" "Removing the build-only packages"
 rm -rf apps/system/node_modules apps/sport/node_modules apps/it/node_modules apps/nasheed/node_modules
+# Leftovers of the build itself and of an earlier stopped update (owner,
+# 2026-12-03): the build caches inside node_modules went with them above; here
+# the aside folders and npm's download cache (~/.npm, ~700MB on 2026-11-10;
+# npm ci downloads again next time). A failed cache clean does not stop the update.
+step "Sites" "Removing leftover build folders and the npm download cache"
+rm -rf apps/system/build.new apps/system/build.old apps/sport/build.new apps/sport/build.old \
+  apps/it/build.new apps/it/build.old apps/nasheed/build.new apps/nasheed/build.old
+npm cache clean --force >/dev/null 2>&1 || echo "==> Note: npm cache was not cleaned"
 
 SITES_STATE="The new version of the sites is already in place, but the server may be down or running the previous code."
 FAILURE_HINT="For details: pm2 logs tamheed"
@@ -222,6 +233,12 @@ IT_HOST_VALUE="$(setting IT_HOST)"
 if [ -n "$IT_HOST_VALUE" ]; then
   step "IT" "Checking the site answers"
   site_answers "$IT_HOST_VALUE"
+fi
+
+NASHEED_HOST_VALUE="$(setting NASHEED_HOST)"
+if [ -n "$NASHEED_HOST_VALUE" ]; then
+  step "Nasheed" "Checking the site answers"
+  site_answers "$NASHEED_HOST_VALUE"
 fi
 
 echo "==> Done. Logs: pm2 logs tamheed"

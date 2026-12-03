@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { getMe, getNotices, logout, signInWithCard } from "./api.js";
 import { signInFromCard } from "./cardLogin";
 import PasskeyOffer from "./PasskeyOffer.jsx";
@@ -10,15 +10,19 @@ import { markSeen, readSeen, unseenCount } from "./noticesSeen";
 import StadiumHeader from "./StadiumHeader.jsx";
 import BottomTabs from "./BottomTabs.jsx";
 import { Ball } from "./Art.jsx";
-import FirstVisitGuide from "./guide/FirstVisitGuide.jsx";
 import AppChrome from "./pwa/AppChrome.jsx";
 import { clearApiCache } from "./pwa/clearApiCache";
 import { unsubscribeSport } from "./pwa/pushOptIn";
 import { hasSeenGuide, markGuideSeen } from "./guide/guideSteps.js";
 import { GUIDE_ENABLED } from "./guide/guideSwitch.js";
 import { attachRefresh } from "./refreshOnReturn";
+
 import { openLiveMe } from "./liveMe";
 import { clearSignOutPending, finishPendingSignOut, markSignOutPending, signOutReached } from "./pendingSignOut";
+
+// The guide and its drawings (DiceBear) download only when it opens; it is
+// off for now (guideSwitch.js), so not at all (Codex efficiency review, 2026-12-03).
+const FirstVisitGuide = lazy(() => import("./guide/FirstVisitGuide.jsx"));
 
 // Session ended: forget cached answers and stop pushes for this device (best effort, 3s cap).
 async function endSession() {
@@ -221,7 +225,11 @@ export default function App() {
       </main>
       {chrome}
       <BottomTabs tab={tab} onChange={openTab} badges={{ notices: tab === "notices" ? 0 : unseenCount(notices, readSeen(studentKey)) }} />
-      {guideOpen && <FirstVisitGuide firstname={me.student.firstname} gender={me.student.gender} onClose={closeGuide} />}
+      {guideOpen && (
+        <Suspense fallback={null}>
+          <FirstVisitGuide firstname={me.student.firstname} gender={me.student.gender} onClose={closeGuide} />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
-import React, { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { JOURNEY_NOOP, JourneyContext, useJourney } from "./journeyContext";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { GUIDE_NAMES, guideFor } from "./guideNames";
@@ -64,18 +65,7 @@ const ACTION_SETTLE_MS = 60;
 const BLOCKED = ["click", "dblclick", "auxclick", "contextmenu", "submit", "mousedown", "beforeinput", "paste", "drop"];
 const EDIT_KEYS = new Set(["Enter", " ", "Spacebar", "Backspace", "Delete"]);
 
-const NOOP = {
-  offer: () => false,
-  startJourney: async () => false,
-  stopJourney: () => {},
-  running: false,
-  currentChapterId: null,
-  settled: false,
-  offering: false,
-  offerAnswered: false,
-  tours: {},
-};
-const JourneyContext = createContext(NOOP);
+const NOOP = JOURNEY_NOOP;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -548,4 +538,4 @@ export function JourneyProvider({ children, targetWaitMs = TARGET_WAIT_MS }) {
   );
 }
 
-export const useJourney = () => useContext(JourneyContext);
+export { useJourney };

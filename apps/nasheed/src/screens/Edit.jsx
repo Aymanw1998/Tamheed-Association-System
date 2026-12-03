@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
 import { Link, navigate } from "../router.jsx";
 import { confirmDelete, deleteWithUndo } from "../ui/deleteNasheed";
+import { saveDraft, loadDraft, clearDraft } from "../ui/draft";
 
 // Adding or editing a nasheed (owner, 2026-11-27): the title, then one row
 // per line. A verse row has two fields (صدر on the right, عجز on the left), a
@@ -51,11 +52,17 @@ function check(title, rows) {
 export default function Edit({ id }) {
   const editing = Boolean(id);
   const [loaded, setLoaded] = useState(!editing);
-  const [title, setTitle] = useState("");
-  const [rows, setRows] = useState(() => [blank("verse")]);
+  // A new nasheed opens on its draft, if one is kept (owner, 2026-12-03).
+  const [initial] = useState(() => (editing ? null : loadDraft(null)));
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [rows, setRows] = useState(() => (initial?.rows.length ? initial.rows.map(withKey) : [blank("verse")]));
   const [updatedAt, setUpdatedAt] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // What was typed and not saved is kept on the device (owner, 2026-12-03):
+  // restored marks a screen opened from a draft; touched starts keeping.
+  const [restored, setRestored] = useState(Boolean(initial));
+  const [touched, setTouched] = useState(false);
   const form = useRef(null);
 
   useEffect(() => {
@@ -65,13 +72,44 @@ export default function Edit({ id }) {
       if (!alive) return;
       if (!res.ok) { setError(api.errorText(res, { NOT_FOUND: "الأنشودة غير موجودة" })); return; }
       const n = res.data.nasheed;
-      setTitle(n.title);
-      setRows((n.lines || []).map(withKey));
+      const draft = loadDraft(id);
       setUpdatedAt(n.updatedAt);
+      if (draft && draft.base === n.updatedAt) {
+        setTitle(draft.title);
+        setRows(draft.rows.length ? draft.rows.map(withKey) : [blank("verse")]);
+        setRestored(true);
+      } else {
+        if (draft) clearDraft(id); // the saved nasheed changed since
+        setTitle(n.title);
+        setRows((n.lines || []).map(withKey));
+      }
       setLoaded(true);
     });
     return () => { alive = false; };
   }, [editing, id]);
+
+  useEffect(() => {
+    if (touched && loaded) saveDraft(id, { title, rows, base: editing ? updatedAt : null });
+  }, [touched, loaded, id, editing, title, rows, updatedAt]);
+
+  const startOver = () => {
+    clearDraft(id);
+    setTouched(false);
+    setRestored(false);
+    setError("");
+    if (!editing) { setTitle(""); setRows([blank("verse")]); return; }
+    setLoaded(false);
+    api.getPublic(id).then((res) => {
+      if (!res.ok) { setError(api.errorText(res, { NOT_FOUND: "الأنشودة غير موجودة" })); return; }
+      setTitle(res.data.nasheed.title);
+      setRows((res.data.nasheed.lines || []).map(withKey));
+      setUpdatedAt(res.data.nasheed.updatedAt);
+      setLoaded(true);
+    });
+  };
+
+  const changeTitle = (value) => { setTouched(true); setTitle(value); };
+  const edit = (fn) => (...args) => { setTouched(true); fn(...args); };
 
   const setRow = (key, patch) => setRows((list) => list.map((row) => (row.key === key ? { ...row, ...patch } : row)));
   const move = (index, by) => setRows((list) => {
@@ -98,12 +136,13 @@ export default function Edit({ id }) {
     const res = editing ? await api.updateNasheed(id, { ...body, updatedAt }) : await api.createNasheed(body);
     setBusy(false);
     if (!res.ok) { setError(api.errorText(res)); return; }
+    clearDraft(id);
     navigate(`/n/${res.data.nasheed._id}`);
   };
 
   const remove = async () => {
     if (!(await confirmDelete(title))) return;
-    if (await deleteWithUndo({ _id: id, title })) navigate("/");
+    if (await deleteWithUndo({ _id: id, title })) { clearDraft(id); navigate("/"); }
   };
 
   if (editing && !loaded) {
@@ -116,9 +155,15 @@ export default function Edit({ id }) {
     <section className="page">
       <p className="back"><Link to={editing ? `/n/${id}` : "/"}>{editing ? "العودة إلى النشيد" : "كل الأناشيد"}</Link></p>
       <h1>{editing ? "تعديل أنشودة" : "إضافة أنشودة"}</h1>
+      {restored && (
+        <p className="draft-note" role="status">
+          هذا ما كتبته ولم يُحفظ بعد.{" "}
+          <button type="button" className="link" onClick={startOver}>بدء من جديد</button>
+        </p>
+      )}
       <form ref={form} className="edit-form" onSubmit={submit} noValidate aria-describedby={error ? "edit-error" : undefined}>
         <label htmlFor="title">العنوان
-          <input id="title" data-field="title" value={title} maxLength={LIMITS.title + 20} onChange={(e) => setTitle(e.target.value)} />
+          <input id="title" data-field="title" value={title} maxLength={LIMITS.title + 20} onChange={(e) => changeTitle(e.target.value)} />
         </label>
         <ol className="line-rows" aria-label="أسطر الأنشودة">
           {rows.map((row, i) => {
@@ -128,28 +173,28 @@ export default function Edit({ id }) {
                 <div className="line-fields">
                   {row.kind === "verse" && (
                     <>
-                      <input aria-label={`صدر البيت ${n}`} placeholder="الصدر" data-field={`sadr-${row.key}`} value={row.sadr} onChange={(e) => setRow(row.key, { sadr: e.target.value })} />
-                      <input aria-label={`عجز البيت ${n}`} placeholder="العجز" data-field={`ajuz-${row.key}`} value={row.ajuz} onChange={(e) => setRow(row.key, { ajuz: e.target.value })} />
+                      <input aria-label={`صدر البيت ${n}`} placeholder="الصدر" data-field={`sadr-${row.key}`} value={row.sadr} onChange={(e) => edit(setRow)(row.key, { sadr: e.target.value })} />
+                      <input aria-label={`عجز البيت ${n}`} placeholder="العجز" data-field={`ajuz-${row.key}`} value={row.ajuz} onChange={(e) => edit(setRow)(row.key, { ajuz: e.target.value })} />
                     </>
                   )}
                   {row.kind === "center" && (
-                    <input aria-label={`السطر ${n} في الوسط`} placeholder="سطر في الوسط" data-field={`text-${row.key}`} value={row.text} onChange={(e) => setRow(row.key, { text: e.target.value })} />
+                    <input aria-label={`السطر ${n} في الوسط`} placeholder="سطر في الوسط" data-field={`text-${row.key}`} value={row.text} onChange={(e) => edit(setRow)(row.key, { text: e.target.value })} />
                   )}
                   {row.kind === "break" && <span aria-label={`فاصل ${n}`}>***</span>}
                 </div>
                 <div className="line-tools">
-                  <button type="button" aria-label={`تحريك السطر ${n} للأعلى`} disabled={i === 0} onClick={() => move(i, -1)}>▲</button>
-                  <button type="button" aria-label={`تحريك السطر ${n} للأسفل`} disabled={i === rows.length - 1} onClick={() => move(i, 1)}>▼</button>
-                  <button type="button" aria-label={`حذف السطر ${n}`} onClick={() => removeRow(row.key)}>✕</button>
+                  <button type="button" aria-label={`تحريك السطر ${n} للأعلى`} disabled={i === 0} onClick={() => edit(move)(i, -1)}>▲</button>
+                  <button type="button" aria-label={`تحريك السطر ${n} للأسفل`} disabled={i === rows.length - 1} onClick={() => edit(move)(i, 1)}>▼</button>
+                  <button type="button" aria-label={`حذف السطر ${n}`} onClick={() => edit(removeRow)(row.key)}>✕</button>
                 </div>
               </li>
             );
           })}
         </ol>
         <div className="add-row">
-          <button type="button" onClick={() => add("verse")}>+ بيت</button>
-          <button type="button" onClick={() => add("center")}>+ سطر في الوسط</button>
-          <button type="button" onClick={() => add("break")}>+ فاصل</button>
+          <button type="button" onClick={() => edit(add)("verse")}>+ بيت</button>
+          <button type="button" onClick={() => edit(add)("center")}>+ سطر في الوسط</button>
+          <button type="button" onClick={() => edit(add)("break")}>+ فاصل</button>
         </div>
         {error && <p id="edit-error" role="alert" className="error">{error}</p>}
         <div className="row">

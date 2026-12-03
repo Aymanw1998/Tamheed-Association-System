@@ -309,6 +309,8 @@ const StartServer = async () => {
       .catch((err) => console.error('SportAttendance index:', err.message));
     await require('./Entities/Sport/SportLesson.model').ensureSportLessonIndexes()
       .catch((err) => console.error('SportLessons index:', err.message));
+    await require('./Entities/Lesson/Lesson.model').ensureLessonIndexes()
+      .catch((err) => console.error('Lessons indexes:', err.message));
     // Fails while two records share an ID number: find them with
     // `node scripts/findDuplicateTz.js`, fix them, and restart.
     await require('./Entities/Student/Student.model').ensureStudentIndexes()

@@ -36,8 +36,8 @@ test("one request answers all four parts, through the existing handlers with the
   const { server, get, seen } = await start({
     permissions: ["users.view", "students.view", "lessons.view", "reports.viewAll"],
     handlers: {
-      users: ok("users", [{ tz: "u1", room: "waiting" }]),
-      students: ok("students", [{ tz: "s1" }, { tz: "s2" }]),
+      users: ok("users", [{ _id: "x1", tz: "u1", room: "waiting" }, { _id: "a1", tz: "t1", room: "active" }, { _id: "x2", tz: "u2", room: "active" }, { _id: "x3", tz: "u3", room: "active" }]),
+      students: ok("students", [{ tz: "s1", status: "عادي" }, { tz: "s2", status: "ينتظر" }, { tz: "s3" }]),
       lessons: ok("lessons", [{ _id: "l1" }]),
       reports: ok("reports", [{ _id: "r1", info: "<p>long text</p>" }, { _id: "r2" }, { _id: "r3" }]),
     },
@@ -47,8 +47,11 @@ test("one request answers all four parts, through the existing handlers with the
     assert.equal(status, 200);
     assert.deepEqual(body, {
       ok: true,
-      users: { ok: true, users: [{ tz: "u1", room: "waiting" }] },
-      students: { ok: true, students: [{ tz: "s1" }, { tz: "s2" }] },
+      // Owner, Codex efficiency review 2026-12-03: the dashboard gets the
+      // counts and only the rows it can act on (waiting staff, waiting
+      // students), not the whole lists; the viewer is not counted as staff.
+      users: { ok: true, users: [{ _id: "x1", tz: "u1", room: "waiting" }], activeCount: 2 },
+      students: { ok: true, students: [{ tz: "s2", status: "ينتظر" }], count: 3 },
       lessons: { ok: true, lessons: [{ _id: "l1" }] },
       reports: { ok: true, count: 3 },
     });

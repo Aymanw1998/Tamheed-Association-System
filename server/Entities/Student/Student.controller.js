@@ -6,7 +6,7 @@ const { LessonModelDef } = require("../Lesson/Lesson.model");
 const { UserModelDef } = require("../User/User.model");
 const { isSystemTz, can, isHiddenUser, resolveRole } = require("../../utils/permissions");
 const { createStudentScope } = require("../../utils/studentScope");
-const { contactById } = require("../../utils/guideContact");
+const { contactById, contactsByIds } = require("../../utils/guideContact");
 const { isResponsible, isOnLesson, ownLessons, seesAllLessons } = require("../../utils/lessonAccess");
 const { AttendanceModelDef } = require("../Attendance/Attendance.model");
 // The student page's attendance: every date (dateKey is yyyymmdd), newest 200 rows.
@@ -180,8 +180,9 @@ const getAllS = async (req, res) => {
     const archived = req.query?.archived === "1";
     if (archived && !can(req.actor, "students.viewAll")) return res.status(200).json({ ok: true, students: [] });
     const students = (result?.result || []).filter((s) => inScope(visible, s) && Boolean(s.archivedAt) === archived);
-    const guideNames = new Map(await Promise.all([...new Set(students.map((s) => String(s.main_teacher || "")).filter(Boolean))]
-      .map(async (id) => [id, (await contactById(UserModelDef, id, req.actor))?.name || ""])));
+    // One query for all the responsible guides (Codex efficiency review, 2026-12-03).
+    const contacts = await contactsByIds(UserModelDef, students.map((s) => s.main_teacher), req.actor);
+    const guideNames = new Map([...contacts].map(([id, c]) => [id, c.name || ""]));
 
     return res.status(200).json({
       ok: true,

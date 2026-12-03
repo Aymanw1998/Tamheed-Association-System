@@ -98,7 +98,9 @@ const recycleBin = createRecycleBin();
 
 // Once a day (and once shortly after start).
 function startRecycleBinJob({ bin = recycleBin, setIntervalFn = setInterval, setTimeoutFn = setTimeout } = {}) {
-  const run = () => bin.purgeExpired()
+  // One run at a time (Codex efficiency review, 2026-12-03).
+  const once = require("../utils/singleRun").singleRun(() => bin.purgeExpired());
+  const run = () => once()
     .then((n) => n && console.log(`Recycle bin: ${n} deleted for good`))
     .catch((err) => logWithSource("recycleBin.job", err));
   const first = setTimeoutFn(run, 60 * 1000);

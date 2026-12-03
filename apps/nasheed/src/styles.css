@@ -82,6 +82,14 @@ label.check { display: flex; align-items: center; gap: 8px; font-weight: 500; co
 .ok { color: var(--color-success-700); }
 .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+/* A draft kept on the device (owner, 2026-12-03). */
+.draft-note {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin: 0 0 var(--space-3); padding: 10px 12px;
+  background: var(--color-primary-50); border: 1px solid var(--color-primary-300);
+  border-radius: var(--radius-md); font-size: var(--fs-sm); color: var(--color-text-primary);
+}
+.draft-note button { min-height: 32px; padding: 4px 10px; }
 
 /* Sign-in */
 .signin {

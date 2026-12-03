@@ -40,7 +40,13 @@ SportAttendanceModelDef.delete = async function (filter) {
     return await api.delete({ dbName: this.dbName, collection: this.collections.active, filter });
 };
 
-const SPORT_ATTENDANCE_INDEXES = [{ key: { sportLessonId: 1, studentId: 1, date: 1 }, options: { unique: true } }];
+// Codex efficiency review, 2026-12-03: a player's history (the player
+// portal) and a day's rows (the reminder jobs), besides the unique row key.
+const SPORT_ATTENDANCE_INDEXES = [
+  { key: { sportLessonId: 1, studentId: 1, date: 1 }, options: { unique: true } },
+  { key: { studentId: 1, date: -1 } },
+  { key: { date: 1 } },
+];
 const ensureSportAttendanceIndexes = (collection) => ensureIndexes(
     collection || collectionOf({ dbName: SportAttendanceModelDef.dbName, collection: SportAttendanceModelDef.collections.active }),
     SPORT_ATTENDANCE_INDEXES,

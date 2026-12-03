@@ -1,7 +1,6 @@
 import PasskeyOffer from "../Auth/PasskeyOffer.jsx";
 // src/Components/Routes/CRoutes.jsx
 import React, { Suspense } from 'react';
-import TrashPage from "../Trash/TrashPage.jsx";
 import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
 
 import LoginPage from '../Auth/LoginPage/LoginPage';
@@ -30,6 +29,7 @@ import { lazyPage } from '../../utils/lazyPage';
 import Skeleton from '../UI/Skeleton';
 import PageTransition from './PageTransition';
 
+const TrashPage = lazyPage(() => import("../Trash/TrashPage.jsx"));
 const RegisterPage = lazyPage(() => import('../Auth/RegisterPage/RegisterPage'));
 const ParentConsentPage = lazyPage(() => import('../Student/ParentConsentPage'));
 const NoticesBoard = lazyPage(() => import('../Notice/NoticesBoard'));

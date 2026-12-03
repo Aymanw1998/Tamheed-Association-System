@@ -520,14 +520,39 @@ const mapStorageItem = (item = {}, options = {}) => {
   };
 };
 
+// Folder sizes kept between openings (Codex efficiency review, 2026-12-03):
+// opening Files used to list every sub-folder on the storage server each
+// time. Kept for FOLDER_SIZE_TTL_MS, at most FOLDER_SIZE_MAX folders; any
+// write in Files clears them all (Storage.route.js). Only sizes are kept,
+// never a listing, and only for folders the caller is already listing.
+const FOLDER_SIZE_TTL_MS = 5 * 60 * 1000;
+const FOLDER_SIZE_MAX = 500;
+const keptFolderSizes = new Map();
+const clearFolderSizes = () => keptFolderSizes.clear();
+
+function keptFolderSize(key) {
+  const kept = keptFolderSizes.get(key);
+  if (!kept) return undefined;
+  if (Date.now() - kept.at > FOLDER_SIZE_TTL_MS) { keptFolderSizes.delete(key); return undefined; }
+  return kept.size;
+}
+
+function keepFolderSize(key, size) {
+  if (keptFolderSizes.size >= FOLDER_SIZE_MAX) keptFolderSizes.delete(keptFolderSizes.keys().next().value);
+  keptFolderSizes.set(key, { size, at: Date.now() });
+}
+
 const calculateFolderSize = async (folder = "", cache = new Map()) => {
   const safeFolder = normalizeRelativePath(folder);
   const cacheKey = safeFolder || "__root__";
   if (cache.has(cacheKey)) return cache.get(cacheKey);
+  const kept = keptFolderSize(cacheKey);
+  if (kept !== undefined) return kept;
 
   const pending = (async () => {
     const { data } = await axios.get(`${STORAGE_API_BASE_URL}/list`, {
       params: buildStoragePayload(safeFolder),
+      timeout: STORAGE_QUICK_TIMEOUT_MS,
     });
 
     const childItems = data?.items || [
@@ -546,6 +571,7 @@ const calculateFolderSize = async (folder = "", cache = new Map()) => {
       }
     }
 
+    keepFolderSize(cacheKey, total);
     return total;
   })();
 
@@ -561,10 +587,10 @@ const enrichFolderSizes = async (items = []) => {
       if (!item.isDirectory) return item;
 
       const folderPath = normalizeRelativePath(item.filename || item.path || item.name);
-      return {
-        ...item,
-        size: await calculateFolderSize(folderPath, folderSizeCache),
-      };
+      // A size that cannot be read leaves this folder without one; the
+      // listing itself still answers (Codex efficiency review, 2026-12-03).
+      const size = await calculateFolderSize(folderPath, folderSizeCache).catch(() => null);
+      return { ...item, size };
     })
   );
 };
@@ -2600,6 +2626,7 @@ const openSignedEntry = async (req, res) => {
 };
 
 module.exports = {
+  clearFolderSizes,
   STORAGE_API_BASE_URL,
   STORAGE_FILE_BASE_URL,
   STORAGE_COLLECTION,

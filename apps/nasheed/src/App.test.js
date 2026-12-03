@@ -90,12 +90,18 @@ test("an empty ID number or password is not sent", async () => {
 
 test("a signed-in user sees the staff buttons and can sign out", async () => {
   api.getMe.mockImplementation(() => ok({ user: { name: "منشد", permissions: ["nasheeds.create", "nasheeds.delete", "nasheeds.edit", "nasheeds.purge"] } }));
+  window.localStorage.setItem("nasheed.draft.new", JSON.stringify({ title: "مسودة", rows: [] }));
+  window.localStorage.setItem("ui.theme", "dark");
   const c = await mount(<App />);
   expect(byText(c, "a", "إضافة أنشودة")).toBeDefined();
   expect(byText(c, "a", "بناء قائمة")).toBeDefined();
   await click(button(c, "خروج"));
   expect(api.logout).toHaveBeenCalled();
   expect(byText(c, "a", "دخول")).toBeDefined();
+  // Owner, 2026-12-03: «خروج» leaves no unsaved text on a shared device.
+  expect(window.localStorage.getItem("nasheed.draft.new")).toBeNull();
+  expect(window.localStorage.getItem("ui.theme")).toBe("dark");
+  window.localStorage.clear();
 });
 
 // The header «موج الصوت» (owner, 2026-11-28): the association logo in a white

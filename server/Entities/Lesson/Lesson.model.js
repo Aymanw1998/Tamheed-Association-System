@@ -1,5 +1,6 @@
 const { DB_NAME } = require("../../utils/dbName");
 const api = require("../api");
+const { ensureIndexes, collectionOf } = require("../../utils/ensureIndexes");
 
 // ملاحظة عربية
 const LessonModelDef = {
@@ -120,7 +121,15 @@ LessonModelDef.delete = async function (filter) {
   });
 };
 
-module.exports = { LessonModelDef };
+// The programs a staff member teaches or helps in, read on every scoped
+// request (Codex efficiency review, 2026-12-03).
+const LESSON_INDEXES = [{ key: { teacher: 1 } }, { key: { helper: 1 } }];
+const ensureLessonIndexes = (collection) => ensureIndexes(
+    collection || collectionOf({ dbName: LessonModelDef.dbName, collection: LessonModelDef.collections.active }),
+    LESSON_INDEXES,
+);
+
+module.exports = { LessonModelDef, LESSON_INDEXES, ensureLessonIndexes };
 // OLD CODE - DO NOT SUGGEST THIS CODE
 // const mongoose = require('mongoose');
 

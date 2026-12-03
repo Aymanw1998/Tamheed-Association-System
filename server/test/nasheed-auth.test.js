@@ -240,3 +240,49 @@ test("GET /me names the signed-in user's nasheeds keys", async () => {
   await auth.me(g.request, r);
   assert.deepEqual(r.body, { ok: true, user: { name: "محرر ج", permissions: ["nasheeds.edit"] } });
 });
+
+// Owner, 2026-12-03: a session that does not run out while it is used. The
+// cookie lasts a year and is renewed (new date, same credentials stamp) on a
+// request a day or more after it was issued; every request still re-checks
+// the account, so a lock, a revoked key or a password change ends it at once.
+const DAY = 24 * 60 * 60 * 1000;
+
+test("the sign-in cookie lasts a year", async () => {
+  const { auth } = setup();
+  const [cookie] = (await signIn(auth, MANAGER.tz)).cookies;
+  assert.equal(cookie.options.maxAge, 365 * DAY);
+  const payload = jwt.verify(cookie.value, "test-nasheed-secret");
+  assert.equal(payload.exp - payload.iat, 365 * DAY / 1000);
+});
+
+test("a session used a day or more after it was issued is renewed with the same credentials stamp", async () => {
+  const { auth, model } = setup();
+  const cookie = (await signIn(auth, MANAGER.tz)).cookies[0].value;
+  const first = jwt.verify(cookie, "test-nasheed-secret");
+  const later = createRequireNasheed({ users: model, systemTz: () => SYSTEM_TZ, log: () => {}, now: () => Date.now() + 2 * DAY });
+  const { r, passed } = await guard(later, cookie);
+  assert.equal(passed, true);
+  assert.equal(r.cookies.length, 1);
+  assert.equal(r.cookies[0].name, NASHEED_COOKIE);
+  assert.equal(r.cookies[0].options.maxAge, 365 * DAY);
+  assert.equal(r.cookies[0].options.httpOnly, true);
+  const renewed = jwt.verify(r.cookies[0].value, "test-nasheed-secret", { clockTimestamp: Math.floor((Date.now() + 2 * DAY) / 1000) });
+  assert.equal(renewed.sub, MANAGER.tz);
+  assert.equal(renewed.typ, "nasheed");
+  assert.equal(renewed.cv, first.cv);
+  assert.ok(renewed.iat > first.iat);
+});
+
+test("a session less than a day old is not renewed; a refused one never is", async () => {
+  const { auth, requireNasheed, model } = setup();
+  const cookie = (await signIn(auth, MANAGER.tz)).cookies[0].value;
+  const fresh = await guard(requireNasheed, cookie);
+  assert.equal(fresh.passed, true);
+  assert.equal(fresh.r.cookies.length, 0);
+
+  model.docs.find((d) => d.tz === MANAGER.tz).lockedAt = "2026-11-27T00:00:00Z";
+  const later = createRequireNasheed({ users: model, systemTz: () => SYSTEM_TZ, log: () => {}, now: () => Date.now() + 2 * DAY });
+  const locked = await guard(later, cookie);
+  assert.equal(locked.r.statusCode, 401);
+  assert.equal(locked.r.cookies.length, 0);
+});

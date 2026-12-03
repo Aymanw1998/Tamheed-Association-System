@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as api from "../api";
 import { Link } from "../router.jsx";
 import { toast } from "../ui/toast.jsx";
-import { byTitle, matches } from "../arabic";
+import { byTitle, search, searchIndex } from "../arabic";
 import { buildNasheedPdf, sharePdf, printPdf, pdfFileName, HEADING_MAX } from "../pdf";
 import { readFont } from "../ui/fonts";
 
@@ -37,7 +37,8 @@ export default function Build() {
     return () => { alive = false; };
   }, []);
 
-  const shown = useMemo(() => (library || []).filter((n) => matches(n, query)), [library, query]);
+  const index = useMemo(() => searchIndex(library), [library]);
+  const shown = useMemo(() => search(index, query), [index, query]);
 
   // A copy of the nasheed as loaded: the PDF prints it even if it is deleted meanwhile.
   const add = (n) => { changed(); setPicked((list) => [...list, { key: nextKey++, title: n.title, lines: n.lines }]); };

@@ -23,7 +23,7 @@ beforeEach(() => {
   api.getMe.mockImplementation(() => ok({ user: { name: "منشد" } }));
   api.getPublic.mockImplementation(() => ok({ nasheed: STORED }));
 });
-afterEach(async () => { await unmountAll(); jest.clearAllMocks(); });
+afterEach(async () => { await unmountAll(); jest.clearAllMocks(); window.localStorage.clear(); });
 
 const render = async (id) => { const c = await mount(<SessionProvider><Edit id={id} /></SessionProvider>); await flush(); return c; };
 const rows = (c) => [...c.querySelectorAll(".line-row")];
@@ -131,4 +131,81 @@ test("delete asks first, then goes to the list with «تراجع» for 8 seconds
   expect(api.restoreNasheed).toHaveBeenCalledWith("t1");
   expect(window.location.pathname).toBe(`/n/${ID}`);
   confirm.mockRestore();
+});
+
+// Owner, 2026-12-03: what was typed and not saved is kept on the device, so a
+// session that ended (the save answers NASHEED_SIGNED_OUT and the site goes
+// to the sign-in), a reload or a closed tab never loses it.
+const notice = (c) => c.querySelector(".draft-note");
+
+test("typed text is kept while typing and comes back after the screen closes, with a note and «بدء من جديد»", async () => {
+  let c = await render();
+  await type(c.querySelector("#title"), "مسودة");
+  await type(rows(c)[0].querySelectorAll("input")[0], "صدر محفوظ");
+  await click(button(c, "+ فاصل"));
+  await unmountAll();
+
+  c = await render();
+  expect(c.querySelector("#title").value).toBe("مسودة");
+  expect(rows(c)[0].querySelectorAll("input")[0].value).toBe("صدر محفوظ");
+  expect(kinds(c)).toEqual(["verse", "break"]);
+  expect(notice(c).textContent).toContain("لم يُحفظ");
+
+  await click(button(c, "بدء من جديد"));
+  expect(c.querySelector("#title").value).toBe("");
+  expect(kinds(c)).toEqual(["verse"]);
+  expect(notice(c)).toBeNull();
+  await unmountAll();
+  c = await render();
+  expect(c.querySelector("#title").value).toBe("");
+});
+
+test("a save refused because the session ended keeps the draft; a save that succeeds removes it", async () => {
+  api.createNasheed.mockImplementationOnce(() => fail(401, { code: "NASHEED_SIGNED_OUT", message: "انتهت الجلسة، سجّل الدخول من جديد" }));
+  let c = await render();
+  await type(c.querySelector("#title"), "قبل انتهاء الجلسة");
+  await type(rows(c)[0].querySelectorAll("input")[0], "صدر");
+  await type(rows(c)[0].querySelectorAll("input")[1], "عجز");
+  await save(c);
+  await unmountAll();
+
+  api.createNasheed.mockImplementation(() => ok({ nasheed: { ...STORED, _id: "b".repeat(24) } }));
+  c = await render();
+  expect(c.querySelector("#title").value).toBe("قبل انتهاء الجلسة");
+  await save(c);
+  expect(api.createNasheed).toHaveBeenLastCalledWith({ title: "قبل انتهاء الجلسة", lines: [{ kind: "verse", sadr: "صدر", ajuz: "عجز" }] });
+  await unmountAll();
+  window.history.replaceState(null, "", "/new");
+  c = await render();
+  expect(c.querySelector("#title").value).toBe("");
+  expect(notice(c)).toBeNull();
+});
+
+test("an edit's draft comes back only while the saved nasheed is still the version it started from", async () => {
+  window.history.replaceState(null, "", `/n/${ID}/edit`);
+  let c = await render(ID);
+  await type(c.querySelector("#title"), "عنوان معدّل");
+  await unmountAll();
+
+  c = await render(ID);
+  expect(c.querySelector("#title").value).toBe("عنوان معدّل");
+  expect(notice(c)).not.toBeNull();
+  await unmountAll();
+
+  api.getPublic.mockImplementation(() => ok({ nasheed: { ...STORED, title: "تغيّر في مكان آخر", updatedAt: "2026-12-01T10:00:00.000Z" } }));
+  c = await render(ID);
+  expect(c.querySelector("#title").value).toBe("تغيّر في مكان آخر");
+  expect(notice(c)).toBeNull();
+});
+
+test("a new nasheed's draft is not shown on an edit, and nothing is kept before anything is typed", async () => {
+  let c = await render();
+  await unmountAll();
+  expect(window.localStorage.length).toBe(0);
+  c = await render();
+  await type(c.querySelector("#title"), "جديدة");
+  await unmountAll();
+  window.history.replaceState(null, "", `/n/${ID}/edit`);
+  c = await render(ID);
+  expect(c.querySelector("#title").value).toBe("أوقدت");
 });

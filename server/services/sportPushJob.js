@@ -46,8 +46,10 @@ async function runReminderSlot(deps = createDeps(), now = new Date()) {
 }
 
 function startSportPushJob() {
+  // One run at a time (Codex efficiency review, 2026-12-03).
+  const run = require("../utils/singleRun").singleRun(() => runReminderSlot());
   cron.schedule("*/5 * * * *", () =>
-    runReminderSlot().catch((err) => console.error("[sportPushJob] run failed:", err?.message || err)), { timezone: TIME_ZONE });
+    run().catch((err) => console.error("[sportPushJob] run failed:", err?.message || err)), { timezone: TIME_ZONE });
 }
 
 module.exports = { runReminderSlot, startSportPushJob };

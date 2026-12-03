@@ -7,7 +7,7 @@ const { StudentModelDef } = require("../Student/Student.model");
 const { SportLessonModelDef } = require("../Sport/SportLesson.model");
 const { conflictsInRoom9 } = require("../../utils/lessonConflict");
 const { createStudentScope, mergeRoster, scopeLesson } = require("../../utils/studentScope");
-const { contactById } = require("../../utils/guideContact");
+const { contactById, contactsByIds } = require("../../utils/guideContact");
 // Without lessons.viewAll only the lessons the actor teaches or assists in.
 const { isOnLesson, mayOpenLesson, mayViewLesson, ownLessons, responsibleStudentIds, seesAllLessons } = require("../../utils/lessonAccess");
 const { checkVersion, editorStamp, sameVersion, nextStamp, raceLost } = require("../../middleware/lockGuard");
@@ -202,9 +202,9 @@ const getDow1to7 = (date = new Date()) => {
 // The teacher's and helper's full names of these lessons, by user _id, so a
 // screen shows them without reading the user list (which needs users.view).
 async function staffNames(lessons, actor) {
-  const ids = [...new Set(lessons.flatMap((l) => [l.teacher, l.helper]).filter((v) => v != null && v !== "").map(String))];
-  const contacts = await Promise.all(ids.map((uid) => contactById(UserModelDef, uid, actor)));
-  return Object.fromEntries(ids.map((uid, i) => [uid, contacts[i]?.name]).filter(([, name]) => name));
+  // One query for all of them (Codex efficiency review, 2026-12-03).
+  const contacts = await contactsByIds(UserModelDef, lessons.flatMap((l) => [l.teacher, l.helper]), actor);
+  return Object.fromEntries([...contacts].map(([uid, c]) => [uid, c.name]).filter(([, name]) => name));
 }
 
 // GET ALL

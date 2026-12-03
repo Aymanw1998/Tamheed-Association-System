@@ -12,7 +12,12 @@ const { logWithSource } = require("./logger");
 const NASHEED_COOKIE = "nasheed_session";
 const NASHEED_COOKIE_PATH = "/api/nasheed";
 const NASHEED_SESSION_TYP = "nasheed";
-const NASHEED_SESSION_MS = 12 * 60 * 60 * 1000;
+// A session that does not run out while it is used (owner, 2026-12-03): the
+// cookie lasts a year and a request a day or more after it was issued renews
+// it. Every request still reads the account, so a lock, a suspension, a
+// revoked key or a password change ends it at once.
+const NASHEED_SESSION_MS = 365 * 24 * 60 * 60 * 1000;
+const NASHEED_RENEW_AFTER_MS = 24 * 60 * 60 * 1000;
 // One key per operation (Codex, 2026-11-28); any one of them opens the site,
 // and each write checks its own.
 const NASHEED_KEYS = ["nasheeds.create", "nasheeds.edit", "nasheeds.delete", "nasheeds.purge"];
@@ -58,13 +63,22 @@ function mayUse(user, { systemTz } = {}) {
   return nasheedKeys(user).length > 0;
 }
 
+// Signs a session for tz bound to the credentials stamp cv and sets it.
+function setNasheedSession(res, { tz, cv, now = Date.now() }) {
+  const token = jwt.sign({ sub: String(tz), typ: NASHEED_SESSION_TYP, iat: Math.floor(now / 1000), cv }, nasheedSecret(), {
+    algorithm: "HS256",
+    expiresIn: Math.floor(NASHEED_SESSION_MS / 1000),
+  });
+  res.cookie(NASHEED_COOKIE, token, { ...nasheedCookieOptions(), maxAge: NASHEED_SESSION_MS });
+}
+
 const fullName = (user) => `${user?.firstname || ""} ${user?.lastname || ""}`.trim();
 
 // Loaded lazily so requiring this file does not pull in the database layer.
 const defaultUsers = () => require("../Entities/User/User.model").UserModelDef;
 
 function createRequireNasheed(deps = {}) {
-  const { users, systemTz = () => process.env.SYSTEM_ADMIN_TZ, log = logWithSource } = deps;
+  const { users, systemTz = () => process.env.SYSTEM_ADMIN_TZ, log = logWithSource, now = () => Date.now() } = deps;
 
   // Read from the active room on every request, so a suspension, a lock or a
   // revoked key ends the session at once.
@@ -82,7 +96,7 @@ function createRequireNasheed(deps = {}) {
       if (!token) return refuse();
       let payload;
       try {
-        payload = jwt.verify(token, key, { algorithms: ["HS256"] });
+        payload = jwt.verify(token, key, { algorithms: ["HS256"], clockTimestamp: Math.floor(now() / 1000) });
       } catch {
         return refuse();
       }
@@ -90,6 +104,11 @@ function createRequireNasheed(deps = {}) {
       const user = await findActiveUser(String(payload.sub));
       // cv: the credentials the sign-in checked; any change since ends the session.
       if (!mayUse(user, { systemTz: systemTz() }) || tokenIsStale(payload.iat, user, payload.cv)) return refuse();
+      // Renewed only after every check above passed; the credentials stamp the
+      // sign-in checked stays, so a later password change still ends it.
+      if (typeof payload.iat === "number" && now() - payload.iat * 1000 >= NASHEED_RENEW_AFTER_MS) {
+        setNasheedSession(res, { tz: payload.sub, cv: payload.cv, now: now() });
+      }
       req.actor = {
         id: String(user._id ?? ""),
         tz: String(user.tz || ""),
@@ -110,6 +129,8 @@ module.exports = {
   NASHEED_COOKIE_PATH,
   NASHEED_SESSION_TYP,
   NASHEED_SESSION_MS,
+  NASHEED_RENEW_AFTER_MS,
+  setNasheedSession,
   NASHEED_KEYS,
   nasheedKeys,
   nasheedSecret,

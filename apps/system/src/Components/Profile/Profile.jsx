@@ -244,7 +244,6 @@ const Profile = ({parent = false}) => {
         for(const nameTag in ff){
             const tag = document.getElementsByName(ff[nameTag])[0];
             //console.log('Tag', tag, ff[nameTag]);
-            console.log('tag', tag);
             const msg = await validate(tag.name, tag.value);
             setError((prev) => ({ ...prev, [tag.name]: msg }));
             // //console.log('msg', msg)

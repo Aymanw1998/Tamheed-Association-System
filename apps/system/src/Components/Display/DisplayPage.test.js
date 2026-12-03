@@ -70,6 +70,7 @@ test.each([["500"], ["429"]])("a %s keeps the stored program and is not a closed
   fetchDisplayFeed.mockResolvedValue({ ok: false });
   render(<DisplayPage />);
   expect(byText("رياضيات")).toBeTruthy();
+  await flush(); // the first request answered
   await tick(10000);
   expect(fetchDisplayFeed).toHaveBeenCalledTimes(2);
   expect(byText("رياضيات")).toBeTruthy();
@@ -231,4 +232,19 @@ test("the top bar carries the association's logo (owner)", async () => {
   const logo = document.querySelector("header img");
   expect(logo).toBeTruthy();
   expect(logo.getAttribute("alt")).toBe("شعار جمعية تمهيد");
+});
+
+// Codex efficiency review, 2026-12-03: one request at a time; a tick while the
+// last request still waits is skipped, so requests never pile up.
+test("a tick while the last request still waits sends no second request", async () => {
+  saveFeed(feedOf(), Date.now(), SECRET);
+  let answer;
+  fetchDisplayFeed.mockImplementation(() => new Promise((r) => { answer = r; }));
+  render(<DisplayPage />);
+  await tick(10000);
+  await tick(10000);
+  expect(fetchDisplayFeed).toHaveBeenCalledTimes(1);
+  await act(async () => { answer({ ok: false }); });
+  await tick(10000);
+  expect(fetchDisplayFeed).toHaveBeenCalledTimes(2);
 });

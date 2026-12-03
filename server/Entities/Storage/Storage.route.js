@@ -4,6 +4,7 @@ const multer = require("multer");
 const os = require("os");
 const path = require("path");
 const {
+  clearFolderSizes,
   cancelUpload,
   createFolder,
   deleteEntry,
@@ -29,6 +30,14 @@ const { loadActor, requirePermission } = require("../../middleware/permissionMid
 const { rateLimit } = require("../../middleware/rateLimit");
 
 const router = express.Router();
+
+// Any write in Files (upload, folder, rename, move, delete, share) clears the
+// folder sizes kept between openings when it finishes (Codex efficiency
+// review, 2026-12-03).
+router.use((req, res, next) => {
+  if (req.method !== "GET" && req.method !== "HEAD") res.on("finish", clearFolderSizes);
+  next();
+});
 const storageUploadRateLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 120, scope: "storage-upload" });
 const uploadTempDir = path.join(os.tmpdir(), "tamheed-storage-uploads");
 const configuredUploadMaxMb = Number(process.env.STORAGE_UPLOAD_MAX_MB || 2048);

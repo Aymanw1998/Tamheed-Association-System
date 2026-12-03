@@ -24,4 +24,19 @@ async function contactById(userModel, id, actor) {
   return guideContact(found?.result?.[0], actor);
 }
 
-module.exports = { guideContact, contactById };
+// The contacts of many active users at once (Codex efficiency review,
+// 2026-12-03): one query for a whole list instead of one per teacher.
+// Map of id -> contact; a hidden or missing user is simply not in it.
+async function contactsByIds(userModel, ids, actor) {
+  const wanted = [...new Set((ids || []).filter((id) => id != null && OBJECT_ID.test(String(id))).map(String))];
+  const map = new Map();
+  if (wanted.length === 0) return map;
+  const found = await userModel.get({ _id: { $in: wanted } }, "active");
+  for (const user of found?.result || []) {
+    const contact = guideContact(user, actor);
+    if (contact) map.set(String(user._id), contact);
+  }
+  return map;
+}
+
+module.exports = { guideContact, contactById, contactsByIds };

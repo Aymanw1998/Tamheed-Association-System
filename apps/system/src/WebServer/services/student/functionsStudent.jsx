@@ -39,7 +39,6 @@ export const getAll = async() => {
  */
 export const getOne = async(idOrName) => {
     try{
-        console.log("getOne student", idOrName);
         const {status, data} = await api.get("/student/"+idOrName);
         if(![200,201].includes(status) || !data?.ok) throw new Error('لا يوجد طالب بهذا المعرّف: ' + idOrName);
         return {ok: true, student: normalizeStudent(data.student)}
@@ -54,7 +53,6 @@ export const getOne = async(idOrName) => {
  */
 
 export const create = async(payload, {confirm = true} = {}) => {
-    console.log("create student", payload, confirm);
     if(confirm) {
         const ok = await ask("create");
         if(!ok) {
@@ -78,7 +76,6 @@ export const create = async(payload, {confirm = true} = {}) => {
  * @param  patch
  */
 export const update= async(idOrName, patch,{confirm = true} = {}) => {
-    console.log("update student", idOrName, patch, confirm);
     if(confirm) {
         const ok = await ask("change");
         if(!ok) {
@@ -96,7 +93,6 @@ export const update= async(idOrName, patch,{confirm = true} = {}) => {
 }
 
 export const uploadPhoto = async(tz, file) => {
-    console.log("uploadPhoto student", tz, file);
     try{
         const formData = new FormData();
         formData.append('file', file);
@@ -114,7 +110,6 @@ export const uploadPhoto = async(tz, file) => {
 
 export const deletePhoto = async(tz) => {
     try {
-      console.log("deletePhoto student", tz);
         const { data, status } = await api.delete(`/student/photo/${encodeURIComponent(tz)}`);
         if (![200,201].includes(status) || !data?.ok) throw new Error(data?.message || 'تعذّر حذف الصورة');
         return {ok: true, photo: data.photo};

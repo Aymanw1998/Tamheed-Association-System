@@ -1,8 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { useI18n } from "../i18n/I18nContext";
-import { useJourney } from "../journey/JourneyProvider";
+import { useJourney } from "../journey/journeyContext";
+import { TOUR_NOOP, TourContext, useTour } from "./tourContext";
 import { CHAPTERS } from "../journey/chapters";
 import { availableChapters, INTRO_ID, screenChapter } from "../journey/journeyLogic";
 import { isDemo } from "../journey/demoMode";
@@ -33,8 +34,7 @@ import styles from "./Tours.module.css";
 
 const DEFER_KEY = "tamheed_tours_deferred";
 
-const NOOP = { openHelp: () => {}, openWhatsNew: () => {}, state: null, newSections: [] };
-const TourContext = createContext(NOOP);
+const NOOP = TOUR_NOOP;
 
 // Deferred ids belong to the user who deferred them.
 const readDeferred = () => {
@@ -316,4 +316,4 @@ export function TourProvider({ children }) {
   );
 }
 
-export const useTour = () => useContext(TourContext);
+export { useTour };

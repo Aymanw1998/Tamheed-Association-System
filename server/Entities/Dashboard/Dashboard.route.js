@@ -9,10 +9,15 @@ const { can } = require("../../utils/permissions");
 // parallel, so their scope rules stay theirs. Each part first needs the same
 // permission as its own route (PARTS); without it the part is null and its
 // handler never runs:
-//   { ok, users: { ok, users } | null, students: { ok, students } | null,
+//   { ok, users: { ok, users, activeCount } | null,
+//     students: { ok, students, count } | null,
 //     lessons: { ok, lessons } | null, reports: { ok, count } | null }
-// (the dashboard shows only the report count). A part that failed answers
-// { ok: false }; the others still arrive.
+// Only what the dashboard shows travels (Codex efficiency review,
+// 2026-12-03): the staff waiting for approval and the count of active staff
+// (the viewer not counted), the students waiting for approval and the count
+// of all of them, the report count. Lessons stay whole: today's programs are
+// worked out from them. A part that failed answers { ok: false }; the others
+// still arrive.
 const PARTS = {
   users: "users.view", // GET /api/user
   students: "students.view", // GET /api/student
@@ -53,12 +58,23 @@ function createDashboardRouter({ requireAuth, loadActor, handlers }) {
       const allowed = (part) => [].concat(PARTS[part]).some((key) => can(req.actor?.permissions, key));
       const run = (part) => (allowed(part) ? invoke(h[part], req) : Promise.resolve(null));
       const [users, students, lessons, reports] = await Promise.all([run("users"), run("students"), run("lessons"), run("reports")]);
-      const list = (part, key) => (part ? (answered(part) ? { ok: true, [key]: part.body[key] || [] } : { ok: false }) : null);
+      const part = (p, shape) => (p ? (answered(p) ? { ok: true, ...shape(p.body) } : { ok: false }) : null);
+      const me = String(req.actor?.id ?? "");
+      const rowsOf = (body, key) => (Array.isArray(body?.[key]) ? body[key] : []);
       return res.status(200).json({
         ok: true,
-        users: list(users, "users"),
-        students: list(students, "students"),
-        lessons: list(lessons, "lessons"),
+        users: part(users, (body) => {
+          const all = rowsOf(body, "users");
+          return {
+            users: all.filter((u) => u?.room === "waiting"),
+            activeCount: all.filter((u) => u?.room === "active" && String(u?._id ?? "") !== me).length,
+          };
+        }),
+        students: part(students, (body) => {
+          const all = rowsOf(body, "students");
+          return { students: all.filter((s) => String(s?.status || "") === "ينتظر"), count: all.length };
+        }),
+        lessons: part(lessons, (body) => ({ lessons: rowsOf(body, "lessons") })),
         reports: reports ? (answered(reports) ? { ok: true, count: (reports.body.reports || []).length } : { ok: false }) : null,
       });
     } catch (error) {

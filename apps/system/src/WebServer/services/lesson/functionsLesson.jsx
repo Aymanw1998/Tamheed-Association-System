@@ -45,10 +45,8 @@ export const getOneLesson = async(_id) => {
 
 export const getLessonsByQuery = async(params) => {    
     try{
-    console.log("in func api getLessonsByQuery params", params);
     const {data, status} = await api.get('/lesson/query', {params});
         if(![200,201].includes(status) || !data.ok) throw new Error ('تعذّر تحميل البيانات');
-        console.log("getLessonsByQuery", data, status);
         return {ok: true, lessons: (data.lessons || data.schema || []).map(normalizeLesson).filter(Boolean)};
     } catch(err) {    
         return {ok: false, status: err.response?.status, data: err.response?.data, message: err.response?.data?.message || err.message || 'تعذّر إتمام العملية.'};
@@ -62,9 +60,7 @@ export const createLesson = async(payload, {confirm = true} = {}) => {
                     return null;
             }
         }
-        console.log("create lesson", payload);
         const res = await api.post('/lesson', payload);
-        console.log(res);
         if(![200,201].includes(res.status) || !res.data.ok) throw new Error (data?.message || 'تعذّر إنشاء البرنامج');
         return {ok: true, lesson: normalizeLesson(res.data.lesson || res.data.schema)};
     } catch(err) {
@@ -81,7 +77,6 @@ export const updateLesson = async(_id, payload, {confirm = true} = {}) => {
             }
         }
         const {data, status} = await api.put(`/lesson/${encodeURIComponent(_id)}`, payload);
-        console.log("update lesson", status, data);
         if(![200,201].includes(status) || !data.ok) throw new Error (data?.message || 'تعذّر تحديث البرنامج');
         return {ok: true, lesson: normalizeLesson(data.lesson || data.schema)};
     } catch(err) {
@@ -98,7 +93,6 @@ export const deleteLesson = async(_id, {confirm = true} = {}) => {
             }
         }
         const {data, status} = await api.delete(`/lesson/${encodeURIComponent(_id)}`);
-        console.log("delete lesson", status, data);
         if(![200,201].includes(status) || !data.ok) throw new Error (data?.message || 'تعذّر حذف البرنامج');
         return {ok: true, lesson: null};
     } catch(err) {
@@ -187,7 +181,6 @@ export async function getMyParticipations() {
 export async function copyLessonsMonth(params = {}) {
     try {
         const res = await api.post(`/lesson/copy-month`);
-        console.log("copyLessonsMonth", res);
         const {data} = await res;
         return { status: res.status, ok: true, ...data };
     } catch (err) {
@@ -197,7 +190,6 @@ export async function copyLessonsMonth(params = {}) {
 export async function deleteLessonsPerMonth(month, year) {
     try {
         const res = await api.delete(`/lesson/delete-perMonth/${month}/${year}`);
-        console.log("deleteLessonsPerMonth", res);
         const {data} = await res;
         return { status: res.status, ok: true, ...data };
     } catch (err) {

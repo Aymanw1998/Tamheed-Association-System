@@ -63,7 +63,6 @@ const ViewAllUser = () => {
 
   // quiet: a live refresh keeps the list on screen instead of showing the loading state.
   const loadUsers = useCallback(async ({ quiet = false } = {}) => {
-    console.log("UserId", userTZ, "Viewer", viewer);
     if (!quiet) setLoading(true);
     if (!quiet) setErr(null);
 

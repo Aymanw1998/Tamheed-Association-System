@@ -49,7 +49,9 @@ function world({ lessonList = LESSONS, studentList = [] } = {}) {
       return { success: true, result: lessonList.filter(match).map((l) => ({ ...l })) };
     },
   };
-  const users = { async get(filter) { return { success: true, result: USERS.filter((u) => !filter._id || u._id === String(filter._id)) }; } };
+  // _id alone, or { $in } for a whole list (one query, Codex efficiency review 2026-12-03).
+  const idMatches = (want, id) => (want && typeof want === "object" && Array.isArray(want.$in) ? want.$in.map(String).includes(id) : id === String(want));
+  const users = { async get(filter) { return { success: true, result: USERS.filter((u) => !filter._id || idMatches(filter._id, u._id)) }; } };
   const sport = { async get() { return { success: true, result: [{ _id: id("9"), name: "Football", date: { day: 2, startMin: 1000 } }] }; } };
   const none = { async get() { return { success: true, result: [] }; } };
   // Students: matched on _id or main_teacher (a string or { $in }).

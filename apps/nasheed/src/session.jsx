@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import * as api from "./api";
 import { navigate, usePath } from "./router.jsx";
+import { clearAllDrafts } from "./ui/draft";
 
 // Who is signed in: { name } or null for a guest. Guests read; adding,
 // editing and building a list need the sign-in (owner, 2026-11-27).
@@ -23,6 +24,7 @@ export function SessionProvider({ children }) {
 
   const signOut = useCallback(async () => {
     await api.logout();
+    clearAllDrafts(); // «خروج» on a shared device keeps no unsaved text
     setUser(null);
   }, []);
 

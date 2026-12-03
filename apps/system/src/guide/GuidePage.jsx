@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { useJourney } from "../journey/JourneyProvider";
+import { useJourney } from "../journey/journeyContext";
 import { CHAPTERS } from "../journey/chapters";
 import { availableChapters } from "../journey/journeyLogic";
 import { getStoredPermissions, getStoredUserId } from "../utils/session";

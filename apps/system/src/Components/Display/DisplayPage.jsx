@@ -62,10 +62,16 @@ function Board({ token }) {
   useEffect(() => {
     let alive = true;
     const closeLink = () => { clearFeed(token); setFeed(null); setClosed(true); };
+    // One request at a time (Codex efficiency review, 2026-12-03): on a slow
+    // line a tick that comes while the last request still waits is skipped,
+    // so requests never pile up and an older answer never lands after a newer.
+    let busy = false;
     const pull = async () => {
       if (!token) { closeLink(); return; }
+      if (busy) return;
+      busy = true;
       let res;
-      try { res = await fetchDisplayFeed(token); } catch (e) { res = { ok: false }; }
+      try { res = await fetchDisplayFeed(token); } catch (e) { res = { ok: false }; } finally { busy = false; }
       if (!alive) return;
       if (res && res.ok && res.feed) {
         const local = Date.now();

@@ -241,12 +241,18 @@ test("the student's rows are read newest first with a limit", async () => {
   assert.ok(seen.length && seen.every((n) => Number.isInteger(n) && n > 0 && n <= 100));
 });
 
-test("Attendances has a { student, dateKey: -1 } index for the absence-streak reads", async () => {
+// Codex efficiency review, 2026-12-03: also a lesson's rows by day (every
+// sheet, save and export) and a day's rows (the alert and monthly jobs).
+test("Attendances has indexes for the absence-streak reads, a lesson's days and a day's rows", async () => {
   const { ATTENDANCE_INDEXES, ensureAttendanceIndexes } = require("../Entities/Attendance/Attendance.model");
-  assert.deepEqual(JSON.parse(JSON.stringify(ATTENDANCE_INDEXES)), [{ key: { student: 1, dateKey: -1 } }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(ATTENDANCE_INDEXES)), [
+    { key: { student: 1, dateKey: -1 } },
+    { key: { lesson: 1, dateKey: -1 } },
+    { key: { dateKey: 1 } },
+  ]);
   const made = [];
   await ensureAttendanceIndexes({ indexes: async () => [], createIndex: async (key, options) => made.push([key, options]) });
-  assert.deepEqual(made, [[{ student: 1, dateKey: -1 }, {}]]);
+  assert.deepEqual(made, [[{ student: 1, dateKey: -1 }, {}], [{ lesson: 1, dateKey: -1 }, {}], [{ dateKey: 1 }, {}]]);
   const server = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "server.js"), "utf8");
   assert.match(server, /ensureAttendanceIndexes\(\)/, "server.js does not create the Attendance index at startup");
 });
@@ -275,12 +281,12 @@ test("startup leaves a non-unique { lesson, student, dateKey } index alone", asy
   assert.deepEqual(dropped, []);
 });
 
-test("on a new database (no Attendances collection yet) startup still creates the index", async () => {
+test("on a new database (no Attendances collection yet) startup still creates the indexes", async () => {
   const { ensureAttendanceIndexes } = require("../Entities/Attendance/Attendance.model");
   const made = [];
   const missing = Object.assign(new Error("ns does not exist"), { code: 26, codeName: "NamespaceNotFound" });
   await ensureAttendanceIndexes({ indexes: async () => { throw missing; }, createIndex: async (key) => made.push(key) });
-  assert.deepEqual(made, [{ student: 1, dateKey: -1 }]);
+  assert.deepEqual(made, [{ student: 1, dateKey: -1 }, { lesson: 1, dateKey: -1 }, { dateKey: 1 }]);
 });
 
 /* ---------------------- assistant conversations unused for 90 days */

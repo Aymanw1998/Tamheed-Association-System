@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "../api";
 import { Link } from "../router.jsx";
 import { can, useSession } from "../session.jsx";
-import { byTitle, matches } from "../arabic";
+import { byTitle, search, searchIndex } from "../arabic";
 
 // Every nasheed, A–Z, with a search over the title and every line (owner,
 // 2026-11-27). Anyone may read; the manager also sees «إضافة أنشودة» and
@@ -21,7 +21,8 @@ export default function Library() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const shown = useMemo(() => (list || []).filter((n) => matches(n, query)), [list, query]);
+  const index = useMemo(() => searchIndex(list), [list]);
+  const shown = useMemo(() => search(index, query), [index, query]);
 
   return (
     <section className="page">

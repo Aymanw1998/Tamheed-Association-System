@@ -222,13 +222,21 @@ const listPlayers = handle("listPlayers", async (req, res) => {
   ]);
   const lessonRows = rows(lessons);
   const lessonIds = new Set(lessonRows.map((l) => String(l._id)));
-  const records = rows(allRecords).filter((r) => lessonIds.has(String(r.sportLessonId)));
+  // Each player's rows, grouped once (Codex efficiency review, 2026-12-03):
+  // a card no longer scans the whole history for its player.
+  const recordsOf = new Map();
+  for (const r of rows(allRecords)) {
+    if (!lessonIds.has(String(r.sportLessonId))) continue;
+    const key = String(r.studentId);
+    if (!recordsOf.has(key)) recordsOf.set(key, []);
+    recordsOf.get(key).push(r);
+  }
   const now = new Date();
   const out = [];
   for (const p of rows(players)) {
     const s = students.get(String(p.studentId));
     if (!s) continue;
-    const card = buildCard({ player: p, sport, lessons: lessonRows, records });
+    const card = buildCard({ player: p, sport, lessons: lessonRows, records: recordsOf.get(String(p.studentId)) || [] });
     const cutout = cutoutReady(p, s.photo);
     // Players added before player photos existed, or whose photo changed, get
     // theirs made in the background.

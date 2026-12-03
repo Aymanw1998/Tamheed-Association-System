@@ -15,8 +15,11 @@ import * as serviceWorkerRegistration from "./serviceWorkerRegistration";
 import { ToastProvider, SystemStatusWatcher, StatusBadge, useToast, toast } from "./ALERT/SystemToasts";
 import { startTheme } from "./utils/theme";
 import { applyTextSize } from "./utils/textSize";
-import DisplayPage from "./Components/Display/DisplayPage";
+import { lazyPage } from "./utils/lazyPage";
 import { isWallDisplay } from "./utils/wallDisplay";
+
+// Only a wall display downloads its board (Codex efficiency review, 2026-12-03).
+const DisplayPage = lazyPage(() => import("./Components/Display/DisplayPage"));
 
 const installSafeStorageDefaults = () => {
   if (typeof window === "undefined" || !window.Storage) return;
@@ -67,7 +70,7 @@ if (!isDisplay) applyTextSize();
 const root = ReactDOM.createRoot(document.getElementById("root"));
 startFreshApp(() => root.render(isDisplay ? (
   <AppErrorBoundary>
-    <DisplayPage />
+    <React.Suspense fallback={null}><DisplayPage /></React.Suspense>
   </AppErrorBoundary>
 ) : (
   <ConfirmProvider>

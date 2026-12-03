@@ -1,5 +1,5 @@
 import { useI18n } from "../i18n/I18nContext";
-import { useTour } from "./TourProvider";
+import { useTour } from "./tourContext";
 import styles from "./Tours.module.css";
 
 // "New" next to a menu entry whose section was just opened to the user; it

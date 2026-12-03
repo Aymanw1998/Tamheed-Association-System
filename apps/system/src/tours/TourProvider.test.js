@@ -26,7 +26,7 @@ jest.mock("../utils/unsavedChanges", () => ({ confirmLeave: jest.fn(() => Promis
 
 // The journey is driven by the test.
 let mockJourney;
-jest.mock("../journey/JourneyProvider", () => ({ useJourney: () => mockJourney }));
+jest.mock("../journey/journeyContext", () => ({ useJourney: () => mockJourney }));
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 

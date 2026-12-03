@@ -66,6 +66,7 @@ function loadStorageController(seed = [], { users: baseUsers = [ADMIN, OTHER], e
     "../../utils/storageOwnerLabel": require("../../utils/storageOwnerLabel"),
     "../../utils/permissionRules": require("../../utils/permissionRules"),
     "../../utils/israeliId": require("../../utils/israeliId"),
+    "../../utils/hiddenFolders": require("../../utils/hiddenFolders"),
     ...audit.deps,
   };
   const filename = path.join(__dirname, "../../Entities/Storage/Storage.controller.js");

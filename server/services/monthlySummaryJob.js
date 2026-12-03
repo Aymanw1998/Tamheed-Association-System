@@ -168,7 +168,10 @@ function createDeps() {
 
 function startMonthlySummaryJob() {
   const cron = require("node-cron");
-  const run = () => createMonthlySummary(createDeps())().catch((err) => console.error("[monthlySummary] run failed:", err?.message || err));
+  // One run at a time (Codex efficiency review, 2026-12-03): a slow run is not
+  // joined by the next hour's before its sent marker is written.
+  const once = require("../utils/singleRun").singleRun(() => createMonthlySummary(createDeps())());
+  const run = () => once().catch((err) => console.error("[monthlySummary] run failed:", err?.message || err));
   // Hourly: the 1st from 08:00, or the first tick after a server that was down.
   cron.schedule("5 * * * *", run, { timezone: TIME_ZONE });
   setTimeout(run, 2 * 60 * 1000).unref?.();

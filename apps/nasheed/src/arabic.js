@@ -23,4 +23,14 @@ export function matches(nasheed, query) {
   return words.every((word) => text.includes(word));
 }
 
-export const byTitle = (a, b) => String(a.title).localeCompare(String(b.title), "ar");
+// The library ready for search (Codex efficiency review, 2026-12-03): each
+// nasheed's text is normalized once when the list loads, not again on every
+// key typed. search(index, query) -> the nasheeds that match, in order.
+export const searchIndex = (list) => (list || []).map((nasheed) => ({ nasheed, text: normalizeArabic(nasheedText(nasheed)) }));
+export function search(index, query) {
+  const words = normalizeArabic(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return index.map((e) => e.nasheed);
+  return index.filter((e) => words.every((word) => e.text.includes(word))).map((e) => e.nasheed);
+}
+
+export const byTitle =(a, b) => String(a.title).localeCompare(String(b.title), "ar");

@@ -58,3 +58,11 @@ test("findDuplicateTz lists an ID number held twice in one collection, not acros
   ]);
   assert.deepEqual(found, [{ collection: "Students", tz: "800000001", count: 2 }]);
 });
+
+// Codex efficiency review, 2026-12-03: a guide's own students (main_teacher)
+// are read on every scoped request; after the two unique indexes.
+test("students get an index on main_teacher for the scope reads", async () => {
+  const made = [];
+  await ensureStudentIndexes(fakeCollection("Students", made));
+  assert.deepEqual(made[2], ["Students", { main_teacher: 1 }, {}]);
+});

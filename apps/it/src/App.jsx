@@ -1,5 +1,5 @@
 import PageFade from "./ui/PageFade";
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { getMe, logout, setPasswordChangeHandler, setSignedOutHandler, systemPass } from "./api";
 import { usePath } from "./router.jsx";
 import { openSite, systemUrlWithPass, takePassFromAddress } from "./siteLink";
@@ -9,17 +9,20 @@ import OpsStatus from "./ui/OpsStatus.jsx";
 import { Toaster, toast } from "./ui/toast.jsx";
 import SignIn from "./screens/SignIn.jsx";
 import Users from "./screens/Users.jsx";
-import UserPage from "./screens/UserPage.jsx";
-import Members from "./screens/Members.jsx";
-import BugReports from "./screens/BugReports.jsx";
-import Audit from "./screens/Audit.jsx";
-import SensitiveViews from "./screens/SensitiveViews.jsx";
-import AssistantGuides from "./screens/AssistantGuides.jsx";
-import Storage from "./screens/Storage.jsx";
-import Settings from "./screens/Settings.jsx";
-import RoleDefaults from "./screens/RoleDefaults.jsx";
 import ChangePassword from "./screens/ChangePassword.jsx";
 import { clearSignOutPending, finishPendingSignOut, markSignOutPending, signOutReached } from "./pendingSignOut";
+
+// The screens past the users list download when first opened (Codex
+// efficiency review, 2026-12-03).
+const UserPage = lazy(() => import("./screens/UserPage.jsx"));
+const Members = lazy(() => import("./screens/Members.jsx"));
+const BugReports = lazy(() => import("./screens/BugReports.jsx"));
+const Audit = lazy(() => import("./screens/Audit.jsx"));
+const SensitiveViews = lazy(() => import("./screens/SensitiveViews.jsx"));
+const AssistantGuides = lazy(() => import("./screens/AssistantGuides.jsx"));
+const Storage = lazy(() => import("./screens/Storage.jsx"));
+const Settings = lazy(() => import("./screens/Settings.jsx"));
+const RoleDefaults = lazy(() => import("./screens/RoleDefaults.jsx"));
 
 const NAV = [
   { to: "/", label: "المستخدمون" },
@@ -109,7 +112,7 @@ export default function App() {
       <main className="page">
         <PasskeyOffer key={me.tz} account={me.tz} />
         <OpsStatus banner />
-        <PageFade path={path}><Screen path={path} me={me} /></PageFade>
+        <PageFade path={path}><Suspense fallback={<p className="center muted">جارٍ التحميل…</p>}><Screen path={path} me={me} /></Suspense></PageFade>
       </main>
       <Toaster />
     </div>

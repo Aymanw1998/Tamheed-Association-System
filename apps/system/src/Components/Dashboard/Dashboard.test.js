@@ -83,3 +83,17 @@ test("the dashboard has no notifications list; the bell and the notices board ke
   await mount(["students.view", "lessons.view", "notices.view"]);
   expect(host.querySelector('[aria-label="الإشعارات"]')).toBeNull();
 });
+
+// Codex efficiency review, 2026-12-03: the summary sends counts and only the
+// waiting rows; the cards show the counts, the lists the waiting rows.
+test("the staff and students cards show the counts the summary sends, the lists only the waiting rows", async () => {
+  getDashboardSummary.mockResolvedValue({
+    users: { ok: true, users: [{ _id: "w1", tz: "1", room: "waiting", firstname: "ممتظر" }], activeCount: 7 },
+    students: { ok: true, students: [{ tz: "2", status: "ينتظر", firstname: "طالب" }], count: 12 },
+    lessons: { ok: true, lessons: [] },
+    reports: { ok: true, count: 0 },
+  });
+  await mount(["users.view", "students.view"]);
+  const stats = [...host.querySelectorAll('[data-tour="dashboard-stats"] > div')].map((d) => [d.querySelector("span").textContent.trim(), d.querySelector("strong").textContent.trim()]);
+  expect(stats).toEqual([["الطاقم", "7"], ["مستخدمون بانتظار الموافقة", "1"], ["الطلاب", "12"]]);
+});

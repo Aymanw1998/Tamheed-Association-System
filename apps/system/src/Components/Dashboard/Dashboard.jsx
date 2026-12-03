@@ -111,11 +111,19 @@ export default function Dashboard() {
           (user) => String(user?._id ?? "") !== currentUserId
         );
 
+        // The summary sends the counts and only the waiting rows (Codex
+        // efficiency review, 2026-12-03); training mode reads whole lists and
+        // counts them here.
+        const students = studentsRes?.ok ? studentsRes.students || [] : [];
         setData({
           users,
-          students: studentsRes?.ok ? studentsRes.students || [] : [],
+          students,
           lessons: lessonsRes?.ok ? lessonsRes.lessons || [] : [],
           reportsCount: reportsRes?.ok ? reportsRes.count || 0 : 0,
+          activeUsersCount: Number.isFinite(usersRes?.activeCount)
+            ? usersRes.activeCount
+            : users.filter((user) => user.room === "active").length,
+          studentsCount: Number.isFinite(studentsRes?.count) ? studentsRes.count : students.length,
         });
         setLoadFailed({
           // Non-admins deliberately skip the users fetch (see the Promise.resolve
@@ -154,7 +162,7 @@ export default function Dashboard() {
     // an admin-only capability - showing it to a guide/assistant would just
     // be a permanently-empty, non-actionable number.
     if (canViewUsers) {
-      const activeUsers = data.users.filter((user) => user.room === "active").length;
+      const activeUsers = data.activeUsersCount ?? data.users.filter((user) => user.room === "active").length;
       const waitingUsers = data.users.filter((user) => user.room === "waiting").length;
       cards.push(
         { label: "الطاقم", value: activeUsers, failed: loadFailed.users },
@@ -162,7 +170,7 @@ export default function Dashboard() {
       );
     }
 
-    if (canViewStudents) cards.push({ label: "الطلاب", value: data.students.length, failed: loadFailed.students });
+    if (canViewStudents) cards.push({ label: "الطلاب", value: data.studentsCount ?? data.students.length, failed: loadFailed.students });
     if (canOpenLessons) cards.push({ label: "برامج اليوم", value: lessonPanel.today.length, failed: loadFailed.lessons });
     if (canOpenReports) cards.push({ label: "التقارير", value: data.reportsCount, failed: loadFailed.reports });
 
@@ -186,6 +194,7 @@ export default function Dashboard() {
       users: prev.users.map((user) =>
         user.tz === tz ? { ...user, room: "active" } : user
       ),
+      activeUsersCount: prev.activeUsersCount == null ? prev.activeUsersCount : prev.activeUsersCount + 1,
     }));
   };
 
@@ -198,6 +207,8 @@ export default function Dashboard() {
               student.tz === tz ? { ...student, status: "عادي" } : student
             )
           : prev.students.filter((student) => student.tz !== tz),
+      studentsCount:
+        mode === "approve" || prev.studentsCount == null ? prev.studentsCount : Math.max(0, prev.studentsCount - 1),
     }));
   };
 

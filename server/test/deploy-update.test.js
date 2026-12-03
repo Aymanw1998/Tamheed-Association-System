@@ -46,7 +46,7 @@ function runKeeping(env) {
   fs.mkdirSync(path.join(dir, "deploy"));
   fs.mkdirSync(path.join(dir, "bin"));
   fs.mkdirSync(path.join(dir, "server/config"), { recursive: true });
-  fs.writeFileSync(path.join(dir, "server/config/.env"), "PORT=5055\nIT_HOST=it.example.test\nSPORT_HOST=sport.example.test\nSYSTEM_HOST=system.example.test\n");
+  fs.writeFileSync(path.join(dir, "server/config/.env"), "PORT=5055\nIT_HOST=it.example.test\nSPORT_HOST=sport.example.test\nSYSTEM_HOST=system.example.test\nNASHEED_HOST=nasheed.example.test\n");
   fs.writeFileSync(path.join(dir, "deploy/update.sh"), fs.readFileSync(SCRIPT, "utf8").replace(/\r\n/g, "\n"));
   for (const app of ["system", "sport", "it"]) {
     fs.mkdirSync(path.join(dir, "apps", app, "build"), { recursive: true });
@@ -132,6 +132,7 @@ for (const [label, failOn, part] of [
   ["the System site", "system.example.test", "System"],
   ["the Sport site", "sport.example.test", "Sport"],
   ["the IT site", "it.example.test", "IT"],
+  ["the Nasheed site", "nasheed.example.test", "Nasheed"],
 ]) {
   test(`after the restart, ${label} failing names it`, () => {
     const r = runKeeping({ FAIL_ON: failOn });

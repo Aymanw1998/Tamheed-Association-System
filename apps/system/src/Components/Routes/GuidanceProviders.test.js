@@ -43,6 +43,7 @@ test("off: the page renders without the journey and the help center", async () =
 
 test("on: the journey wraps the help center, which wraps the page", async () => {
   await mount({ enabled: true });
+  await act(async () => { await import("./GuidanceStack"); await new Promise((r) => setTimeout(r, 0)); });
   const journey = container.querySelector('[data-testid="journey"]');
   expect(journey.querySelector('[data-testid="tours"]').textContent).toBe("page");
 });

@@ -101,7 +101,9 @@ function createDeps() {
 
 function startGradePromotionJob() {
   const cron = require("node-cron");
-  const run = () => createGradePromotion(createDeps())().catch((error) => console.error("[gradePromotion] run failed:", error?.message || error));
+  // One run at a time (Codex efficiency review, 2026-12-03).
+  const once = require("../utils/singleRun").singleRun(() => createGradePromotion(createDeps())());
+  const run = () => once().catch((error) => console.error("[gradePromotion] run failed:", error?.message || error));
   cron.schedule("20 0 * * *", run, { timezone: TIME_ZONE });
   // A start after a missed night.
   setTimeout(run, 60 * 1000).unref?.();

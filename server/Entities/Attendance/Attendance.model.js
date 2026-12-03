@@ -100,7 +100,14 @@ AttendanceModelDef.delete = async function (filter) {
 
 // latestOfStudent (the absence-streak check) reads one student's rows by
 // dateKey, newest first.
-const ATTENDANCE_INDEXES = [{ key: { student: 1, dateKey: -1 } }];
+// Codex efficiency review, 2026-12-03: a lesson's rows by day (every sheet,
+// save, available-dates read and export) and a day's rows (the alert and
+// monthly jobs) no longer scan the whole history.
+const ATTENDANCE_INDEXES = [
+  { key: { student: 1, dateKey: -1 } },
+  { key: { lesson: 1, dateKey: -1 } },
+  { key: { dateKey: 1 } },
+];
 // The retired Mongoose schema made { lesson, student, dateKey } unique. Since
 // 2026-11-09 a lesson's user participants get rows with no student, so that
 // index would refuse the second one per lesson and day: drop it if present.

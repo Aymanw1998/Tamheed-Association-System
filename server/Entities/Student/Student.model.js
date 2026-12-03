@@ -129,7 +129,10 @@ const CONVERSION_USER_INDEX = {
     key: { "staffConversion.userId": 1 },
     options: { unique: true, partialFilterExpression: { "staffConversion.userId": { $type: "string" } } },
 };
-const STUDENT_INDEXES = [TZ_UNIQUE_INDEX, CONVERSION_USER_INDEX];
+// A guide's own students, read on every scoped request (Codex efficiency
+// review, 2026-12-03).
+const MAIN_TEACHER_INDEX = { key: { main_teacher: 1 } };
+const STUDENT_INDEXES = [TZ_UNIQUE_INDEX, CONVERSION_USER_INDEX, MAIN_TEACHER_INDEX];
 const ensureStudentIndexes = (collection) => ensureIndexes(
     collection || collectionOf({ dbName: StudentModelDef.dbName, collection: StudentModelDef.collections.active }),
     STUDENT_INDEXES,
