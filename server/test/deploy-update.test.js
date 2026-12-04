@@ -117,7 +117,15 @@ test("a failed restart stops and says the new builds are already in place", () =
   assert.notEqual(r.status, 0);
   assert.match(r.out, /Part: Server/);
   assert.match(r.out, /new version of the sites is already in place/);
-  assert.doesNotMatch(r.calls, /curl/);
+  // No health check after a failed restart (the yt-dlp download earlier uses curl too).
+  assert.doesNotMatch(r.calls, /curl .*127.0.0.1/);
+});
+
+test("a failed yt-dlp download only warns: the update goes on and restarts the server", () => {
+  const r = runKeeping({ FAIL_ON: "yt-dlp" });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /WARNING: yt-dlp could not be updated/);
+  assert.match(r.calls, /pm2 reload/);
 });
 
 test("a server that does not stay up stops the update", () => {

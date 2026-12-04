@@ -5,3 +5,5 @@ config/google_tokens.json
 google_tokens.json
 
 models/
+# yt-dlp for the nasheed site's YouTube links, fetched by deploy/update.sh
+bin/

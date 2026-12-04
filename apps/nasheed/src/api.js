@@ -60,3 +60,32 @@ export const restoreNasheed = (trashId) => send("POST", `/restore/${enc(trashId)
 export const listTrash = () => call("/trash");
 export const restoreFromTrash = (id) => send("POST", `/trash/${enc(id)}/restore`);
 export const purgeFromTrash = (id) => call(`/trash/${enc(id)}`, { method: "DELETE" });
+
+// A nasheed's recording (owner, 2026-12-03). Anyone listens; the address
+// changes with each new recording, so a kept copy is never an old one.
+export const audioUrl = (id, updatedAt) => `${BASE}/public/${enc(id)}/audio?v=${new Date(updatedAt).getTime()}`;
+
+// nasheeds.edit: attach or replace (progress 0..1 while it uploads) and remove.
+// Answers like call(): { status, ok, data }.
+export function uploadAudio(id, file, updatedAt, onProgress = () => {}) {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", `${BASE}/${enc(id)}/audio`);
+    xhr.withCredentials = true;
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    xhr.onload = () => {
+      let data = null;
+      try { data = JSON.parse(xhr.responseText); } catch { data = null; }
+      if (xhr.status === 401 && data?.code === "NASHEED_SIGNED_OUT") onSignedOut();
+      resolve({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300 && data?.ok !== false, data: data || {} });
+    };
+    xhr.onerror = () => resolve({ status: 0, ok: false, data: { ok: false, code: "NETWORK" } });
+    const form = new FormData();
+    form.append("updatedAt", updatedAt || "");
+    form.append("audio", file, file.name);
+    xhr.send(form);
+  });
+}
+// Or the sound of one YouTube video, converted on the server (owner, 2026-12-04).
+export const audioFromYoutube = (id, url, updatedAt) => send("PUT", `/${enc(id)}/audio/youtube`, { url, updatedAt });
+export const removeAudio = (id, updatedAt) => call(`/${enc(id)}/audio`, { method: "DELETE", body: { updatedAt } });

@@ -1,4 +1,7 @@
 const express = require("express");
+const multer = require("multer");
+const { parseRange } = require("../../utils/byteRange");
+const { repairMisencodedText } = require("../../utils/textEncoding");
 const { requireNasheedHost } = require("../../middleware/requireNasheed");
 const { rateLimit } = require("../../middleware/rateLimit");
 const { requirePermission } = require("../../middleware/permissionMiddleware");
@@ -9,7 +12,7 @@ const { logWithSource } = require("../../middleware/logger");
 // editing, deleting and the undo need the nasheed session and each its own
 // key: nasheeds.create, .edit, .delete (Codex, 2026-11-28).
 // Nothing is cached, and search engines are asked not to list the site.
-const publicView = (n) => ({ _id: n._id, title: n.title, lines: n.lines, updatedAt: n.updatedAt });
+const publicView = (n) => ({ _id: n._id, title: n.title, lines: n.lines, updatedAt: n.updatedAt, audio: n.audio || null });
 
 // Per IP, and a band on one Wi-Fi shares one address: 600 a minute lets
 // thirty phones open page after page, and still stops a scraper.
@@ -23,6 +26,22 @@ const limitLogin = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, scope: "nashee
 const nasheedJson = express.json({ limit: "512kb" });
 
 const SERVER_ERROR = "حدث خطأ غير متوقع، حاول مرة أخرى";
+const DRIVE_DOWN = "تعذّر الوصول إلى التسجيل الآن. حاول مرة أخرى بعد قليل.";
+const NO_FILE = "اختر ملف التسجيل (MP3)";
+
+// One MP3 per upload, kept in memory up to the cap (owner, 2026-12-03).
+function audioUpload() {
+  const { AUDIO_MAX_BYTES } = require("../../services/nasheeds");
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: AUDIO_MAX_BYTES, files: 1 } }).single("audio");
+  return (req, res, next) => upload(req, res, (error) => {
+    if (!error) return next();
+    if (error.code === "LIMIT_FILE_SIZE") {
+      return res.status(413).json({ ok: false, code: "TOO_BIG", message: `الملف أكبر من ${AUDIO_MAX_BYTES / 1024 / 1024} ميغابايت` });
+    }
+    return res.status(400).json({ ok: false, code: "BAD_AUDIO", message: NO_FILE });
+  });
+}
+
 const NOT_IN_BIN = { ok: false, code: "NOT_FOUND", message: "الأنشودة غير موجودة في سلة المحذوفات" };
 
 const handle = (work) => async (req, res) => {
@@ -35,7 +54,7 @@ const handle = (work) => async (req, res) => {
   }
 };
 
-function createNasheedRouter({ library, bin, trash, auth, requireNasheed, audit }) {
+function createNasheedRouter({ library, bin, trash, auth, requireNasheed, audit, store }) {
   const router = express.Router();
   router.use(requireNasheedHost, (req, res, next) => {
     res.set("Cache-Control", "no-store");
@@ -44,6 +63,43 @@ function createNasheedRouter({ library, bin, trash, auth, requireNasheed, audit 
   });
 
   router.get("/public", limitPublic, handle(async () => ({ nasheeds: (await library().list()).map(publicView) })));
+  // A nasheed's recording for anyone (owner, 2026-12-03), streamed from Drive
+  // by byte range; the browser may keep it a day, and the ?v= in its address
+  // changes with each new recording.
+  router.get("/public/:id/audio", limitPublic, async (req, res) => {
+    let file;
+    try {
+      file = await library().audioFile(req.params.id);
+    } catch (error) {
+      if (error.status) return res.status(error.status).json({ ok: false, code: error.code, message: error.message });
+      logWithSource("Nasheed.audio", error);
+      return res.status(500).json({ ok: false, message: SERVER_ERROR });
+    }
+    const etag = `"${new Date(file.updatedAt).getTime()}"`;
+    res.set({ "Cache-Control": "private, max-age=86400", ETag: etag, "Accept-Ranges": "bytes", "Content-Type": file.mimeType });
+    if (req.headers["if-none-match"] === etag) return res.status(304).end();
+    const range = parseRange(req.headers.range, file.size);
+    if (range === "unsatisfiable") {
+      res.set("Content-Range", `bytes */${file.size}`);
+      return res.status(416).end();
+    }
+    const { start, end } = range || { start: 0, end: file.size - 1 };
+    let stream;
+    try {
+      stream = await store().stream(file.fileId, { start, end });
+    } catch (error) {
+      logWithSource("Nasheed.audio.stream", error);
+      res.set("Cache-Control", "no-store");
+      return res.status(503).json({ ok: false, code: "DRIVE_DOWN", message: DRIVE_DOWN });
+    }
+    res.status(range ? 206 : 200);
+    res.set("Content-Length", String(end - start + 1));
+    if (range) res.set("Content-Range", `bytes ${start}-${end}/${file.size}`);
+    stream.on("error", (error) => { logWithSource("Nasheed.audio.stream", error); res.destroy(error); });
+    // A listener who seeks or leaves closes the answer: stop reading from Drive too.
+    res.on("close", () => { if (!stream.destroyed) stream.destroy(); });
+    return stream.pipe(res);
+  });
   router.get("/public/:id", limitPublic, handle(async (req) => ({ nasheed: publicView(await library().get(req.params.id)) })));
 
   router.post("/login", limitLogin, auth.login);
@@ -54,6 +110,19 @@ function createNasheedRouter({ library, bin, trash, auth, requireNasheed, audit 
   // its own here (and stays visible to test/route-guards.test.js).
   router.post("/", requireNasheed, requirePermission("nasheeds.create"), handle(async (req) => ({ nasheed: await library().create(req.body || {}, req) })));
   router.put("/:id", requireNasheed, requirePermission("nasheeds.edit"), handle(async (req) => ({ nasheed: await library().update(req.params.id, req.body || {}, req) })));
+  // A nasheed's recording (owner, 2026-12-03): whoever may edit the nasheed.
+  router.put("/:id/audio", requireNasheed, requirePermission("nasheeds.edit"), audioUpload(), handle(async (req) => {
+    if (!req.file) throw Object.assign(new Error(NO_FILE), { status: 400, code: "BAD_AUDIO" });
+    const { buffer, originalname } = req.file;
+    // multer reads the file name as latin1; an Arabic name comes back whole.
+    return { nasheed: await library().setAudio(req.params.id, { buffer, name: repairMisencodedText(originalname), updatedAt: req.body?.updatedAt }, req) };
+  }));
+  // Or the sound of one YouTube video (owner, 2026-12-04): converted on the
+  // server, which may take a minute (nginx gives this path 300 seconds).
+  router.put("/:id/audio/youtube", requireNasheed, requirePermission("nasheeds.edit"), handle(async (req) => ({
+    nasheed: await library().setAudioFromYoutube(req.params.id, { url: req.body?.url, updatedAt: req.body?.updatedAt }, req),
+  })));
+  router.delete("/:id/audio", requireNasheed, requirePermission("nasheeds.edit"), handle(async (req) => ({ nasheed: await library().removeAudio(req.params.id, req.body || {}, req) })));
   router.delete("/:id", requireNasheed, requirePermission("nasheeds.delete"), handle((req) => library().remove(req.params.id, req)));
 
   // «سلة المحذوفات» of the nasheed site (owner, 2026-11-30): nasheeds only, and
@@ -94,6 +163,7 @@ function defaultRouter() {
     trash: () => nasheedTrash || (nasheedTrash = require("../Trash/Trash.controller").createTrashController({ kinds: ["nasheed"] })),
     auth: require("./Nasheed.auth"),
     requireNasheed,
+    store: () => require("../../services/nasheedAudioStore").nasheedAudioStore(),
     audit: require("../../utils/audit").audit,
   });
 }

@@ -305,9 +305,12 @@ async function isPublicImage(fileId) {
     && (data.permissions || []).some((p) => p.type === "anyone" && ["reader", "commenter", "writer"].includes(p.role));
 }
 
-async function downloadStream(fileId) {
+// With { start, end } only those bytes (a nasheed recording played with
+// seeking, owner 2026-12-03); without, the whole file as before.
+async function downloadStream(fileId, { start, end } = {}) {
   const drive = await getDriveClient();
-  const response = await drive.files.get({ fileId, alt: "media" }, { responseType: "stream" });
+  const range = Number.isInteger(start) ? { headers: { Range: `bytes=${start}-${Number.isInteger(end) ? end : ""}` } } : {};
+  const response = await drive.files.get({ fileId, alt: "media" }, { responseType: "stream", ...range });
   return response.data;
 }
 

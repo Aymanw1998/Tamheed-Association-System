@@ -12,9 +12,13 @@ const { createNasheedRouter, nasheedJson } = require("../Entities/Nasheed/Nashee
 const ALL_KEYS = ["nasheeds.create", "nasheeds.edit", "nasheeds.delete", "nasheeds.purge"];
 
 const ID = "a".repeat(24);
-const NASHEED = { _id: ID, title: "أوقدت", lines: [{ kind: "verse", sadr: "ص", ajuz: "ع" }], updatedAt: "2026-11-27T10:00:00.000Z" };
+const NASHEED = { _id: ID, title: "أوقدت", lines: [{ kind: "verse", sadr: "ص", ajuz: "ع" }], updatedAt: "2026-11-27T10:00:00.000Z", audio: null };
+// A recording of 1000 synthetic bytes (owner, 2026-12-03).
+const SOUND = Buffer.from(Array.from({ length: 1000 }, (_, i) => i % 251));
+const WITH_AUDIO = "c".repeat(24);
+const AUDIO_AT = "2026-12-03T10:00:00.000Z";
 
-async function setup({ keys = ALL_KEYS } = {}) {
+async function setup({ keys = ALL_KEYS, driveDown = false, endless = null } = {}) {
   const calls = [];
   const audits = [];
   const fail = (status, code) => Object.assign(new Error(code), { status, code });
@@ -24,6 +28,28 @@ async function setup({ keys = ALL_KEYS } = {}) {
     async create(body) { calls.push("create"); return { ...NASHEED, title: body.title }; },
     async update(id, body) { calls.push("update"); return { ...NASHEED, title: body.title }; },
     async remove() { calls.push("remove"); return { trashId: "t1" }; },
+    async setAudio(id, file, req) {
+      calls.push(`setAudio:${id}:${file.name}:${file.buffer.length}:${file.updatedAt}:${req.actor.tz}`);
+      return { ...NASHEED, audio: { size: file.buffer.length, updatedAt: AUDIO_AT } };
+    },
+    async setAudioFromYoutube(id, body, req) {
+      calls.push(`youtube:${id}:${body.url}:${body.updatedAt}:${req.actor.tz}`);
+      return { ...NASHEED, audio: { size: 9, updatedAt: AUDIO_AT } };
+    },
+    async removeAudio(id, body) { calls.push(`removeAudio:${id}:${body.updatedAt}`); return { ...NASHEED, audio: null }; },
+    async audioFile(id) {
+      if (id !== WITH_AUDIO) throw fail(404, "NO_AUDIO");
+      return { fileId: "drive-1", size: SOUND.length, mimeType: "audio/mpeg", updatedAt: AUDIO_AT };
+    },
+  };
+  const { Readable } = require("node:stream");
+  const store = {
+    async stream(fileId, { start, end }) {
+      calls.push(`stream:${fileId}:${start}-${end}`);
+      if (driveDown) throw new Error("drive down");
+      if (endless) return endless;
+      return Readable.from([SOUND.subarray(start, end + 1)]);
+    },
   };
   const bin = {
     async get(id) { return { t1: { _id: "t1", kind: "nasheed", refId: ID, label: "أوقدت" }, t2: { _id: "t2", kind: "student", refId: "s" } }[id] || null; },
@@ -51,28 +77,29 @@ async function setup({ keys = ALL_KEYS } = {}) {
   app.use("/api/nasheed", nasheedJson);
   app.use(express.json());
   app.use(cookieParser());
-  app.use("/api/nasheed", createNasheedRouter({ library: () => library, bin: () => bin, trash: () => trash, auth, requireNasheed: signedIn, audit: { record: async (req, entry) => audits.push(entry) } }));
+  app.use("/api/nasheed", createNasheedRouter({ library: () => library, bin: () => bin, trash: () => trash, auth, requireNasheed: signedIn, store: () => store, audit: { record: async (req, entry) => audits.push(entry) } }));
   const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
   const port = server.address().port;
   // fetch() drops a Host header, so plain http.request.
-  const call = (method, path, { body, host = "nasheed.example.test", session = false } = {}) => new Promise((resolve, reject) => {
-    const headers = { Host: host, "Content-Type": "application/json" };
+  const call = (method, path, { body, host = "nasheed.example.test", session = false, headers: extra = {}, raw } = {}) => new Promise((resolve, reject) => {
+    const headers = { Host: host, "Content-Type": "application/json", ...extra };
     if (session) headers.Cookie = "nasheed_session=x";
-    const data = body && method !== "GET" ? JSON.stringify(body) : "";
+    const data = raw || (body && method !== "GET" ? JSON.stringify(body) : "");
     headers["Content-Length"] = Buffer.byteLength(data);
     const request = http.request({ host: "127.0.0.1", port, method, path: `/api/nasheed${path}`, headers }, (res) => {
-      let text = "";
-      res.on("data", (chunk) => { text += chunk; });
+      const chunks = [];
+      res.on("data", (chunk) => { chunks.push(chunk); });
       res.on("end", () => {
+        const bytes = Buffer.concat(chunks);
         let parsed = null;
-        try { parsed = JSON.parse(text); } catch { /* not JSON */ }
-        resolve({ status: res.statusCode, headers: { get: (name) => res.headers[name] }, body: parsed });
+        try { parsed = JSON.parse(bytes.toString("utf8")); } catch { /* not JSON */ }
+        resolve({ status: res.statusCode, headers: { get: (name) => res.headers[name] }, body: parsed, bytes });
       });
     });
     request.on("error", reject);
     request.end(data);
   });
-  return { call, calls, audits, close: () => new Promise((r) => server.close(r)) };
+  return { call, calls, audits, port, close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(r); }) };
 }
 
 test("every route answers 404 on another host and without NASHEED_HOST", async () => {
@@ -92,14 +119,14 @@ test("every route answers 404 on another host and without NASHEED_HOST", async (
   } finally { await w.close(); }
 });
 
-test("the public read sends exactly _id, title, lines and updatedAt", async () => {
+test("the public read sends exactly _id, title, lines, updatedAt and audio", async () => {
   const w = await setup();
   try {
     const list = await w.call("GET", "/public");
     assert.equal(list.status, 200);
-    assert.deepEqual(Object.keys(list.body.nasheeds[0]).sort(), ["_id", "lines", "title", "updatedAt"]);
+    assert.deepEqual(Object.keys(list.body.nasheeds[0]).sort(), ["_id", "audio", "lines", "title", "updatedAt"]);
     const one = await w.call("GET", `/public/${ID}`);
-    assert.deepEqual(Object.keys(one.body.nasheed).sort(), ["_id", "lines", "title", "updatedAt"]);
+    assert.deepEqual(Object.keys(one.body.nasheed).sort(), ["_id", "audio", "lines", "title", "updatedAt"]);
     assert.equal((await w.call("GET", `/public/${"b".repeat(24)}`)).status, 404);
     assert.equal(list.headers.get("cache-control"), "no-store");
   } finally { await w.close(); }
@@ -246,4 +273,145 @@ test("the nasheed bin: list and restore need nasheeds.delete, deleting for good 
     assert.equal((await purger.call("DELETE", "/trash/t1", { session: true })).status, 200);
     assert.deepEqual(purger.calls, ["trash.purge:t1"]);
   } finally { await purger.close(); }
+});
+
+// ---- A nasheed's recording (owner, 2026-12-03) ----
+function multipart(fields, file) {
+  const b = "----nasheedtest";
+  const parts = Object.entries(fields).map(([k, v]) => Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`));
+  if (file) parts.push(Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="audio"; filename="${file.name}"\r\nContent-Type: audio/mpeg\r\n\r\n`), file.buffer, Buffer.from("\r\n"));
+  parts.push(Buffer.from(`--${b}--\r\n`));
+  return { raw: Buffer.concat(parts), headers: { "Content-Type": `multipart/form-data; boundary=${b}` } };
+}
+
+test("a guest streams a recording by range, never gzipped and cacheable", async () => {
+  const w = await setup();
+  try {
+    const part = await w.call("GET", `/public/${WITH_AUDIO}/audio`, { headers: { Range: "bytes=0-1", "Accept-Encoding": "gzip" } });
+    assert.equal(part.status, 206);
+    assert.equal(part.headers.get("content-range"), `bytes 0-1/${SOUND.length}`);
+    assert.equal(part.headers.get("content-length"), "2");
+    assert.equal(part.headers.get("content-type"), "audio/mpeg");
+    assert.equal(part.headers.get("accept-ranges"), "bytes");
+    assert.equal(part.headers.get("content-encoding"), undefined);
+    assert.equal(part.headers.get("cache-control"), "private, max-age=86400");
+    assert.equal(part.headers.get("etag"), `"${Date.parse(AUDIO_AT)}"`);
+    assert.deepEqual([...part.bytes], [...SOUND.subarray(0, 2)]);
+
+    const open = await w.call("GET", `/public/${WITH_AUDIO}/audio`, { headers: { Range: "bytes=990-" } });
+    assert.equal(open.status, 206);
+    assert.equal(open.headers.get("content-range"), `bytes 990-999/${SOUND.length}`);
+    assert.equal(open.bytes.length, 10);
+
+    const whole = await w.call("GET", `/public/${WITH_AUDIO}/audio`);
+    assert.equal(whole.status, 200);
+    assert.equal(whole.headers.get("content-length"), String(SOUND.length));
+    assert.ok(whole.bytes.equals(SOUND));
+    assert.ok(w.calls.includes(`stream:drive-1:0-${SOUND.length - 1}`));
+    assert.ok(!JSON.stringify(whole.headers.get("etag")).includes("drive-1"));
+  } finally { await w.close(); }
+});
+
+test("a recording answers 304 for the same version, 416 past the end, 404 without one, 503 when Drive fails", async () => {
+  const w = await setup();
+  try {
+    const same = await w.call("GET", `/public/${WITH_AUDIO}/audio`, { headers: { "If-None-Match": `"${Date.parse(AUDIO_AT)}"` } });
+    assert.equal(same.status, 304);
+    const past = await w.call("GET", `/public/${WITH_AUDIO}/audio`, { headers: { Range: "bytes=999999-" } });
+    assert.equal(past.status, 416);
+    assert.equal(past.headers.get("content-range"), `bytes */${SOUND.length}`);
+    const none = await w.call("GET", `/public/${ID}/audio`);
+    assert.equal(none.status, 404);
+    assert.equal(none.body.code, "NO_AUDIO");
+  } finally { await w.close(); }
+  const down = await setup({ driveDown: true });
+  try {
+    const r = await down.call("GET", `/public/${WITH_AUDIO}/audio`);
+    assert.equal(r.status, 503);
+    assert.match(r.body.message, /[\u0600-\u06FF]/);
+  } finally { await down.close(); }
+});
+
+test("uploading a recording needs nasheeds.edit and passes the file, name and version on", async () => {
+  const only = await setup({ keys: ["nasheeds.create"] });
+  try {
+    const form = multipart({ updatedAt: NASHEED.updatedAt }, { name: "a.mp3", buffer: SOUND });
+    assert.equal((await only.call("PUT", `/${ID}/audio`, { session: true, ...form })).status, 403);
+    assert.equal((await only.call("DELETE", `/${ID}/audio`, { session: true, body: { updatedAt: NASHEED.updatedAt } })).status, 403);
+    assert.equal((await only.call("PUT", `/${ID}/audio`, form)).status, 401);
+    assert.deepEqual(only.calls, []);
+  } finally { await only.close(); }
+  const w = await setup();
+  try {
+    const form = multipart({ updatedAt: NASHEED.updatedAt }, { name: "a.mp3", buffer: SOUND });
+    const up = await w.call("PUT", `/${ID}/audio`, { session: true, ...form });
+    assert.equal(up.status, 200);
+    assert.deepEqual(up.body.nasheed.audio, { size: SOUND.length, updatedAt: AUDIO_AT });
+    assert.deepEqual(w.calls, [`setAudio:${ID}:a.mp3:${SOUND.length}:${NASHEED.updatedAt}:900000002`]);
+    const missing = await w.call("PUT", `/${ID}/audio`, { session: true, ...multipart({ updatedAt: NASHEED.updatedAt }) });
+    assert.equal(missing.status, 400);
+    const gone = await w.call("DELETE", `/${ID}/audio`, { session: true, body: { updatedAt: NASHEED.updatedAt } });
+    assert.equal(gone.status, 200);
+    assert.equal(gone.body.nasheed.audio, null);
+    assert.ok(w.calls.includes(`removeAudio:${ID}:${NASHEED.updatedAt}`));
+  } finally { await w.close(); }
+});
+
+test("a recording over the cap is refused with 413 and an Arabic message", async () => {
+  const saved = process.env.NASHEED_AUDIO_MAX_MB;
+  const w = await setup();
+  try {
+    const { AUDIO_MAX_BYTES } = require("../services/nasheeds");
+    const big = Buffer.alloc(AUDIO_MAX_BYTES + 1, 1);
+    const r = await w.call("PUT", `/${ID}/audio`, { session: true, ...multipart({ updatedAt: NASHEED.updatedAt }, { name: "big.mp3", buffer: big }) });
+    assert.equal(r.status, 413);
+    assert.match(r.body.message, /[\u0600-\u06FF]/);
+    assert.deepEqual(w.calls, []);
+  } finally { await w.close(); process.env.NASHEED_AUDIO_MAX_MB = saved; }
+});
+
+test("an Arabic file name reaches the service whole", async () => {
+  const w = await setup();
+  try {
+    const form = multipart({ updatedAt: NASHEED.updatedAt }, { name: "أوقدت.mp3", buffer: SOUND });
+    assert.equal((await w.call("PUT", `/${ID}/audio`, { session: true, ...form })).status, 200);
+    assert.ok(w.calls[0].includes(":أوقدت.mp3:"), w.calls[0]);
+  } finally { await w.close(); }
+});
+
+test("a listener who leaves mid-recording stops the download from Drive", async () => {
+  const { Readable } = require("node:stream");
+  let destroyed = false;
+  const endless = new Readable({ read() { this.push(Buffer.alloc(10, 1)); } });
+  endless.on("close", () => { destroyed = true; });
+  const w = await setup({ endless });
+  try {
+    await new Promise((resolve, reject) => {
+      const req = http.request({ host: "127.0.0.1", port: w.port, method: "GET", path: `/api/nasheed/public/${WITH_AUDIO}/audio`, headers: { Host: "nasheed.example.test" } }, (res) => {
+        res.once("data", () => { req.destroy(); resolve(); });
+      });
+      req.on("error", () => {});
+      req.on("close", resolve);
+      req.end();
+    });
+    for (let i = 0; i < 50 && !destroyed; i += 1) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(destroyed, true);
+  } finally { await w.close(); }
+});
+
+test("a recording from a YouTube link needs nasheeds.edit and passes the link and version on", async () => {
+  const body = { url: "https://youtu.be/gcWzMyFBa7Y", updatedAt: NASHEED.updatedAt };
+  const only = await setup({ keys: ["nasheeds.create"] });
+  try {
+    assert.equal((await only.call("PUT", `/${ID}/audio/youtube`, { session: true, body })).status, 403);
+    assert.equal((await only.call("PUT", `/${ID}/audio/youtube`, { body })).status, 401);
+    assert.deepEqual(only.calls, []);
+  } finally { await only.close(); }
+  const w = await setup();
+  try {
+    const r = await w.call("PUT", `/${ID}/audio/youtube`, { session: true, body });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.nasheed.audio, { size: 9, updatedAt: AUDIO_AT });
+    assert.deepEqual(w.calls, [`youtube:${ID}:${body.url}:${body.updatedAt}:900000002`]);
+  } finally { await w.close(); }
 });

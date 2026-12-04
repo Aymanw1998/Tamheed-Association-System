@@ -7,7 +7,11 @@ import Edit from "./screens/Edit.jsx";
 import Build from "./screens/Build.jsx";
 import Trash from "./screens/Trash.jsx";
 import SignIn from "./screens/SignIn.jsx";
+import Playlists from "./screens/Playlists.jsx";
 import WaveHero from "./ui/WaveHero.jsx";
+import { PlayerProvider, usePlayer } from "./player/PlayerProvider.jsx";
+import MiniPlayer from "./player/MiniPlayer.jsx";
+import { sourceFor } from "./offline/store";
 
 // The nasheed site (owner, 2026-11-27). Guests read the library; the manager
 // (nasheeds.create, .edit, .delete, each its own key) adds, edits, deletes;
@@ -16,6 +20,7 @@ import WaveHero from "./ui/WaveHero.jsx";
 //   /new         a new nasheed      /n/:id/edit  edit one
 //   /build       build a list       /login       staff sign-in
 //   /trash       «سلة المحذوفات» (nasheeds.delete, owner 2026-11-30)
+//   /lists       «قوائمي», /lists/:id one of them (anyone, owner 2026-12-03)
 const ID = "([0-9a-fA-F]{24})";
 
 function Screen({ path }) {
@@ -23,6 +28,9 @@ function Screen({ path }) {
   if (path === "/new") return <StaffOnly need="nasheeds.create"><Edit /></StaffOnly>;
   if (path === "/build") return <StaffOnly><Build /></StaffOnly>;
   if (path === "/trash") return <StaffOnly need="nasheeds.delete"><Trash /></StaffOnly>;
+  if (path === "/lists") return <Playlists />;
+  const list = path.match(/^\/lists\/([a-z0-9]{1,40})$/);
+  if (list) return <Playlists id={list[1]} />;
   let m = path.match(new RegExp(`^/n/${ID}/edit$`));
   if (m) return <StaffOnly need="nasheeds.edit"><Edit id={m[1]} /></StaffOnly>;
   m = path.match(new RegExp(`^/n/${ID}$`));
@@ -36,6 +44,7 @@ function Header({ path }) {
   const { user, loading, signOut } = useSession();
   return (
     <WaveHero compact={path !== "/"}>
+      <Link to="/lists">قوائمي</Link>
       {!loading && (user ? (
         <>
           <span className="wave-user">{user.name}</span>
@@ -50,11 +59,13 @@ function Header({ path }) {
 
 function Shell() {
   const path = usePath();
+  const { current } = usePlayer();
   if (path === "/login") return <Screen path={path} />;
   return (
     <>
       <Header path={path} />
-      <main id="main"><Screen path={path} /></main>
+      <main id="main" className={current ? "with-player" : undefined}><Screen path={path} /></main>
+      <MiniPlayer />
     </>
   );
 }
@@ -62,7 +73,11 @@ function Shell() {
 export default function App() {
   return (
     <SessionProvider>
-      <Shell />
+      {/* The player outlives every page (owner, 2026-12-03). */}
+      {/* A nasheed downloaded to the device plays from it, also offline. */}
+      <PlayerProvider resolveSource={sourceFor}>
+        <Shell />
+      </PlayerProvider>
       <Toaster />
     </SessionProvider>
   );

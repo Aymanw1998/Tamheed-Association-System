@@ -111,6 +111,28 @@ ONNXRUNTIME_NODE_INSTALL=skip npm ci --omit=dev --prefix server
 step "Server" "Fetching the portrait model for player photos (once, ~26MB)"
 node server/scripts/fetchPortraitModel.js
 
+# The nasheed site's YouTube links (owner, 2026-12-04): yt-dlp as one file in
+# server/bin (not in git), refreshed on each update because YouTube changes
+# often. A failure here only warns: uploading an MP3 file keeps working.
+step "Server" "Updating yt-dlp for the nasheed site's YouTube links"
+fetch_ytdlp() {
+  local asset="yt-dlp_linux"
+  [ "$(uname -m)" = "aarch64" ] && asset="yt-dlp_linux_aarch64"
+  mkdir -p server/bin
+  if [ -x server/bin/yt-dlp ]; then
+    server/bin/yt-dlp -U
+  else
+    curl -fsSL --retry 2 -o server/bin/yt-dlp.part "https://github.com/yt-dlp/yt-dlp/releases/latest/download/$asset" &&
+      chmod +x server/bin/yt-dlp.part && mv server/bin/yt-dlp.part server/bin/yt-dlp
+  fi
+}
+if ! fetch_ytdlp; then
+  echo "WARNING: yt-dlp could not be updated; YouTube links may fail (MP3 uploads still work)."
+fi
+if ! command -v ffmpeg >/dev/null 2>&1; then
+  echo "WARNING: ffmpeg is missing, so YouTube links cannot be converted. Once, as root: apt install -y ffmpeg"
+fi
+
 # A build empties its folder before it compiles: built aside, so a failed build
 # leaves all the sites as they were. Nothing is swapped until all succeeded.
 # No source maps (GENERATE_SOURCEMAP=false, owner 2026-12-03): nothing on the

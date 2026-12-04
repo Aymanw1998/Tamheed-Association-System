@@ -70,7 +70,7 @@ const PUBLIC_ROUTES = {
   // login-pass: a one-time pass replaces the password step.
   "It/It.route.js": ["POST /login", "POST /verify", "POST /login-pass", "POST /logout", "POST /passkey/login-options", "POST /passkey/login"],
   // The nasheed site (owner, 2026-11-27): NASHEED_HOST only, guests read titles and lines; sign-in with its own cookie.
-  "Nasheed/Nasheed.route.js": ["GET /public", "GET /public/:id", "POST /login", "POST /logout"],
+  "Nasheed/Nasheed.route.js": ["GET /public", "GET /public/:id", "GET /public/:id/audio", "POST /login", "POST /logout"],
   // The VAPID public key the browser needs before it can subscribe; nothing private.
   "Push/Push.route.js": ["GET /key"],
   // An <img> cannot send the Authorization header; the passport version is as
@@ -218,6 +218,8 @@ const EXACT_GUARDS = {
     "POST /system/recover": "systemRecovery.reset",
   },
   "Notice/Notice.route.js": { "POST /:id/purge": "notices.purge" },
+  // A nasheed's recording (owner, 2026-12-03): whoever may edit it.
+  "Nasheed/Nasheed.route.js": { "PUT /:id/audio": "nasheeds.edit", "PUT /:id/audio/youtube": "nasheeds.edit", "DELETE /:id/audio": "nasheeds.edit" },
   "InviteToken/InviteToken.route.js": {
     "POST /rules": "rules.edit",
     "GET /consent/:studentId": "consents.view",

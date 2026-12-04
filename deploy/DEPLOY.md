@@ -222,7 +222,22 @@ sudo certbot --nginx -d הדומיין-שלך
    מצפים ל-`200` עם הכותרת `X-Robots-Tag: noindex`. הכתובת `/api/nasheed/public` בדומיין הראשי חייבת להחזיר `404`.
 7. **אנשודה שנמחקה:** אחרי מחיקה יש «تراجع» למשך 8 שניות. אחרי זה משחזרים אותה מ«سلة المحذوفات» של אתר האנשיד עצמו (`/trash`, הקישור בדף הראשי, 30 יום), עם אותה הרשאה. האנשיד לא מופיעים יותר בסל של המערכת הראשית (2026-11-30).
 8. **חיבור וטיוטות (2026-12-03):** הכניסה לאתר האנשיד לא נגמרת כל עוד משתמשים בה: העוגייה תקפה לשנה ומתחדשת בבקשה הראשונה בכל יום. נעילה, הוצאת ההרשאה או החלפת סיסמה עדיין מנתקות מיד. מה שמקלידים ב«إضافة أنشودة» או ב«تعديل أنشودة» נשמר במכשיר תוך כדי הקלדה, וחוזר אחרי ניתוק, רענון או סגירת הלשונית. «خروج» מוחק אותו.
-9. **פיתוח מקומי:** מריצים את השרת עם `NASHEED_HOST=nasheed.localhost` ו-`NASHEED_SESSION_SECRET` כלשהו, ומהשורש `npm run nasheed`. פותחים `http://nasheed.localhost:3003`.
+9. **הקלטות (2026-12-03):** לכל אנשודה אפשר לצרף קובץ MP3 אחד (מי שיש לו `nasheeds.edit`, במסך העריכה). הקבצים נשמרים כקבצים פרטיים ב-Google Drive של העמותה, בתיקייה `Tamheed-Anasheed/audio`, ולכן Google Drive חייב להיות מחובר (כמו לעמוד הקבצים). הם לא נכללים בגיבוי של MongoDB, אלא נשמרים ב-Drive. אפשר לשנות ב-`server/config/.env`:
+
+   | משתנה | ברירת מחדל |
+   | --- | --- |
+   | `NASHEED_AUDIO_MAX_MB` | `30` (הגודל המרבי של קובץ) |
+   | `NASHEED_AUDIO_FOLDER` | `Tamheed-Anasheed/audio` |
+
+   בשרת שכבר פועל מוסיפים לבלוק ה-`server` של האנשיד ב-`/etc/nginx/sites-available/tamheed` את שני בלוקי ה-`location` של ההקלטות מ-`deploy/nginx-tamheed.conf` (בלעדיהם העלאה של יותר מ-1MB נכשלת), ומריצים `sudo nginx -t && sudo systemctl reload nginx`. אם משנים את `NASHEED_AUDIO_MAX_MB` מעל 30, מגדילים גם את `client_max_body_size` שם.
+
+   **הקלטה מקישור YouTube (2026-12-04):** במסך העריכה אפשר גם להדביק קישור לסרטון YouTube וללחוץ «تحويل من YouTube». השרת לוקח את הקול של הסרטון, הופך אותו ל-MP3 (עד 20 דקות) ושומר אותו כמו קובץ שהועלה. צריך שני דברים בשרת:
+
+   - `ffmpeg`, פעם אחת, כ-root: `sudo apt install -y ffmpeg`.
+   - `yt-dlp`: `deploy/update.sh` מוריד אותו ל-`server/bin/yt-dlp` ומעדכן אותו בכל עדכון, כי YouTube משתנה לעתים קרובות. כישלון שם לא עוצר את העדכון, רק מדפיס `WARNING`. אפשר להצביע על קובץ אחר עם `YTDLP_PATH` ב-`server/config/.env`.
+
+   בשרת שכבר פועל צריך גם לעדכן ב-nginx את השורה `location ~ ^/api/nasheed/[0-9a-fA-F]{24}/audio$ {` לשורה מ-`deploy/nginx-tamheed.conf`, שמסתיימת ב-`audio(/youtube)?$" {`. הביטוי חייב להיות במירכאות, כי בלעדיהן nginx עוצר עם `unknown directive`. אחר כך מריצים `sudo nginx -t && sudo systemctl reload nginx`. בלי זה המרה של יותר מדקה נקטעת. אם YouTube חוסם את השרת, האתר מציג הודעה ומבקש להעלות קובץ במקום, וההעלאה ממשיכה לעבוד.
+10. **פיתוח מקומי:** מריצים את השרת עם `NASHEED_HOST=nasheed.localhost` ו-`NASHEED_SESSION_SECRET` כלשהו, ומהשורש `npm run nasheed`. פותחים `http://nasheed.localhost:3003`.
 
 ## 6א. כותרת `X-Forwarded-Host` (חובה, גם בשרת שכבר פועל)
 

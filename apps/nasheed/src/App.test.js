@@ -24,6 +24,11 @@ beforeEach(() => {
 });
 afterEach(async () => { await unmountAll(); jest.clearAllMocks(); });
 
+test("the header has «قوائمي» for everyone, leading to /lists", async () => {
+  const c = await mount(<App />);
+  expect(byText(c, "a", "قوائمي").getAttribute("href")).toBe("/lists");
+});
+
 test("a guest sees the list and a «دخول» link", async () => {
   const c = await mount(<App />);
   expect(c.textContent).toContain(NASHEED.title);
@@ -92,6 +97,7 @@ test("a signed-in user sees the staff buttons and can sign out", async () => {
   api.getMe.mockImplementation(() => ok({ user: { name: "منشد", permissions: ["nasheeds.create", "nasheeds.delete", "nasheeds.edit", "nasheeds.purge"] } }));
   window.localStorage.setItem("nasheed.draft.new", JSON.stringify({ title: "مسودة", rows: [] }));
   window.localStorage.setItem("ui.theme", "dark");
+  window.localStorage.setItem("nasheed.playlists", JSON.stringify([{ id: "l1", name: "للسيارة", items: [] }]));
   const c = await mount(<App />);
   expect(byText(c, "a", "إضافة أنشودة")).toBeDefined();
   expect(byText(c, "a", "بناء قائمة")).toBeDefined();
@@ -101,6 +107,8 @@ test("a signed-in user sees the staff buttons and can sign out", async () => {
   // Owner, 2026-12-03: «خروج» leaves no unsaved text on a shared device.
   expect(window.localStorage.getItem("nasheed.draft.new")).toBeNull();
   expect(window.localStorage.getItem("ui.theme")).toBe("dark");
+  // «قوائمي» belong to the listener on the device, not to the staff session.
+  expect(JSON.parse(window.localStorage.getItem("nasheed.playlists"))[0].name).toBe("للسيارة");
   window.localStorage.clear();
 });
 

@@ -6,6 +6,7 @@ import { SessionProvider } from "../session.jsx";
 import { mount, unmountAll, ok, fail, type, flush } from "../testUtils";
 
 jest.mock("../api", () => ({ ...jest.requireActual("../api"), getMe: jest.fn(), listPublic: jest.fn() }));
+jest.mock("../offline/store", () => ({ downloadedIds: jest.fn(async () => new Set()) }));
 
 const n = (id, title, lines) => ({ _id: String(id).repeat(24), title, lines, updatedAt: "2026-11-27T10:00:00.000Z" });
 const LIST = [
@@ -57,4 +58,45 @@ test("search matches any text in the lines and ignores tashkeel", async () => {
   expect(shown(c)).toEqual(["يا رسول الله"]);
   await type(c.querySelector("input[type=search]"), "لا شيء هنا");
   expect(c.textContent).toContain("لا توجد نتائج");
+});
+
+// ---- Without internet (owner, 2026-12-03) ----
+test("offline the library shows the last list seen, and marks nasheeds not on the device «غير منزّلة»", async () => {
+  const store = require("../offline/store");
+  window.localStorage.clear();
+  let c = await render();
+  await unmountAll();
+  store.downloadedIds.mockImplementation(async () => new Set(["a".repeat(24)]));
+  api.listPublic.mockImplementation(() => fail(0, { code: "NETWORK" }));
+  c = await render();
+  await flush();
+  expect(shown(c)).toEqual(["أُنشودة الفجر", "بدر", "يا رسول الله"]);
+  expect(c.textContent).toContain("لا يوجد اتصال بالإنترنت");
+  const marked = [...c.querySelectorAll("li.not-downloaded a")].map((a) => a.textContent.trim());
+  expect(marked).toEqual(["بدر", "يا رسول الله"]);
+  expect(c.querySelector("[role=alert]")).toBeNull();
+  window.localStorage.clear();
+});
+
+test("offline with nothing seen before shows the connection error", async () => {
+  window.localStorage.clear();
+  api.listPublic.mockImplementation(() => fail(0, { code: "NETWORK" }));
+  const c = await render();
+  expect(c.querySelector("[role=alert]").textContent).toContain("لا يوجد اتصال");
+});
+
+// «مجموع الأناشيد» under the search (owner, 2026-12-04): every nasheed, also while searching.
+test("under the search: «مجموع الأناشيد: N», the whole library even while searching", async () => {
+  const c = await render();
+  const total = () => c.querySelector(".library-total").textContent;
+  expect(total()).toBe("مجموع الأناشيد: 3");
+  await type(c.querySelector('input[type="search"]'), "بدر");
+  expect(shown(c).length).toBeLessThan(3);
+  expect(total()).toBe("مجموع الأناشيد: 3");
+});
+
+test("no total while the library is loading or failed to load", async () => {
+  api.listPublic.mockImplementation(() => fail(500, { message: "خطأ" }));
+  const c = await render();
+  expect(c.querySelector(".library-total")).toBeNull();
 });

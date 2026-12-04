@@ -4,9 +4,11 @@ import Read from "./Read.jsx";
 import * as api from "../api";
 import * as pdf from "../pdf";
 import { SessionProvider } from "../session.jsx";
+import { PlayerProvider } from "../player/PlayerProvider.jsx";
 import { mount, unmountAll, ok, fail, flush, byText, click, button, toastText } from "../testUtils";
 
 jest.mock("../api", () => ({ ...jest.requireActual("../api"), getMe: jest.fn(), getPublic: jest.fn() }));
+jest.mock("../offline/store", () => ({ offlineNasheed: jest.fn(async () => null) }));
 jest.mock("../pdf", () => ({ ...jest.requireActual("../pdf"), buildNasheedPdf: jest.fn(), sharePdf: jest.fn(), printPdf: jest.fn() }));
 
 const ID = "a".repeat(24);
@@ -124,4 +126,32 @@ test("with storage blocked the page still opens in the default font", async () =
   const c = await render();
   expect(c.querySelector(".nasheed-lines").style.fontFamily).toContain("IBM Plex Sans Arabic");
   spy.mockRestore();
+});
+
+// ---- «استماع» (owner, 2026-12-03) ----
+test("«استماع» shows only for a nasheed with a recording and plays it", async () => {
+  jest.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+  api.getMe.mockImplementation(() => fail(401, {}));
+  const at = "2026-12-03T10:00:00.000Z";
+  let c = await mount(<SessionProvider><PlayerProvider><Read id={ID} /></PlayerProvider></SessionProvider>);
+  await flush();
+  expect(button(c, "استماع")).toBeUndefined();
+  await unmountAll();
+  api.getPublic.mockImplementation(() => ok({ nasheed: { ...NASHEED, audio: { size: 9, updatedAt: at } } }));
+  c = await mount(<SessionProvider><PlayerProvider><Read id={ID} /></PlayerProvider></SessionProvider>);
+  await flush();
+  await click(button(c, "استماع"));
+  await flush();
+  expect(c.querySelector("audio").getAttribute("src")).toBe(`/api/nasheed/public/${ID}/audio?v=${Date.parse(at)}`);
+  HTMLMediaElement.prototype.play.mockRestore();
+});
+
+test("offline a downloaded nasheed opens from the device", async () => {
+  const store = require("../offline/store");
+  store.offlineNasheed.mockImplementation(async (id) => (id === ID ? NASHEED : null));
+  api.getMe.mockImplementation(() => fail(0, {}));
+  api.getPublic.mockImplementation(() => fail(0, { code: "NETWORK" }));
+  const c = await render();
+  await flush();
+  expect(c.querySelector("h1").textContent).toBe(NASHEED.title);
 });

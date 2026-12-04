@@ -305,12 +305,17 @@ a.button.primary { background: var(--color-primary-500); border-color: transpare
 .font-pick { flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-bottom: var(--space-4); }
 .font-pick button { min-height: 36px; padding: 6px 12px; }
 /* The edit form: one row per line. */
+.library-total { margin: calc(-1 * var(--space-2)) 0 var(--space-3); font-size: 0.95em; }
 .line-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
 /* On a phone the fields take the whole width and the row buttons go under them. */
 .line-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); align-items: start; padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
 @media (min-width: 640px) { .line-row { grid-template-columns: minmax(0, 1fr) auto; } }
 .line-fields { display: grid; gap: var(--space-2); grid-template-columns: minmax(0, 1fr); }
 .line-row[data-kind="verse"] .line-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+/* Dragging a row by its handle (owner, 2026-12-04): the finger moves the row, not the page. */
+.drag-handle { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.line-row.dragging { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); border-color: var(--primary); position: relative; z-index: 2; }
+.line-row.dragging .drag-handle { cursor: grabbing; }
 .line-row[data-kind="break"] .line-fields { text-align: center; letter-spacing: .3em; color: var(--color-text-secondary); align-self: center; }
 .line-tools { display: flex; gap: 4px; justify-content: flex-end; }
 .line-tools button { min-height: 36px; padding: 6px 10px; }
@@ -330,3 +335,32 @@ a.button.primary { background: var(--color-primary-500); border-color: transpare
 .trash-item { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .trash-meta { font-size: 0.85em; }
 .trash-actions { margin-top: 6px; }
+
+/* The recording (owner, 2026-12-03): «التسجيل الصوتي» on the edit screen and
+   the player bar at the bottom of every page. */
+.audio-field { margin-top: var(--space-6, 24px); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.audio-field audio { width: 100%; margin: var(--space-2) 0; }
+.youtube-link { margin-top: var(--space-2); flex-wrap: wrap; }
+.youtube-link input { flex: 1 1 14em; min-width: 0; }
+.listen { margin-bottom: var(--space-4); }
+main.with-player { padding-bottom: 140px; }
+.mini-player {
+  position: fixed; inset-inline: 0; bottom: 0; z-index: 20;
+  background: var(--color-surface); border-top: 1px solid var(--line);
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.08);
+  padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom));
+}
+.mini-player .mini-title { font-weight: 600; text-decoration: none; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-player .mini-controls { align-items: center; }
+.mini-player input[type=range] { min-width: 0; direction: ltr; }
+
+/* «قوائمي» (owner, 2026-12-03). */
+.playlists, .list-items { list-style: none; padding: 0; margin: 0 0 var(--space-4); }
+.playlists li, .list-items li { padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+.list-item.unavailable .item-title { color: var(--muted); }
+.add-to-list { display: grid; gap: var(--space-2); width: 100%; }
+
+/* Without internet (owner, 2026-12-03). */
+.library-list li.not-downloaded { opacity: 0.55; }
+.library-list li .muted { font-size: var(--fs-sm, 0.875rem); }
+.downloads { margin-bottom: var(--space-4); }

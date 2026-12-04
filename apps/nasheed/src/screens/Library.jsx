@@ -3,6 +3,8 @@ import * as api from "../api";
 import { Link } from "../router.jsx";
 import { can, useSession } from "../session.jsx";
 import { byTitle, search, searchIndex } from "../arabic";
+import { readLibrary, saveLibrary } from "../offline/libraryCache";
+import { downloadedIds } from "../offline/store";
 
 // Every nasheed, A–Z, with a search over the title and every line (owner,
 // 2026-11-27). Anyone may read; the manager also sees «إضافة أنشودة» and
@@ -12,12 +14,24 @@ export default function Library() {
   const [list, setList] = useState(null);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
+  // Without internet (owner, 2026-12-03): the last list seen, and which
+  // nasheeds are downloaded on this device.
+  const [offline, setOffline] = useState(null);
 
   const load = useCallback(async () => {
     setError("");
     const res = await api.listPublic();
-    if (!res.ok) { setError(api.errorText(res)); return; }
-    setList([...(res.data.nasheeds || [])].sort(byTitle));
+    if (!res.ok) {
+      const kept = res.status === 0 ? readLibrary() : null;
+      if (!kept) { setError(api.errorText(res)); return; }
+      setOffline(await downloadedIds());
+      setList([...kept].sort(byTitle));
+      return;
+    }
+    const nasheeds = res.data.nasheeds || [];
+    saveLibrary(nasheeds);
+    setOffline(null);
+    setList([...nasheeds].sort(byTitle));
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -39,9 +53,17 @@ export default function Library() {
       <div className="toolbar">
         <input type="search" aria-label="بحث في العناوين والأبيات" placeholder="ابحث بعنوان أو بكلمة من الأبيات" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
+      {/* The whole library, also while searching (owner, 2026-12-04). */}
+      {!error && list !== null && <p className="library-total muted">مجموع الأناشيد: {list.length}</p>}
       {error && (
         <div role="alert" className="card">
           <p className="error">{error}</p>
+          <button type="button" onClick={load}>إعادة المحاولة</button>
+        </div>
+      )}
+      {offline && (
+        <div className="card offline-note">
+          <p>لا يوجد اتصال بالإنترنت. هذه الأناشيد كما رآها الجهاز آخر مرة.</p>
           <button type="button" onClick={load}>إعادة المحاولة</button>
         </div>
       )}
@@ -51,7 +73,10 @@ export default function Library() {
       {shown.length > 0 && (
         <ul className="list library-list">
           {shown.map((n) => (
-            <li key={n._id}><Link to={`/n/${n._id}`} className="row-link"><strong>{n.title}</strong></Link></li>
+            <li key={n._id} className={offline && !offline.has(n._id) ? "not-downloaded" : undefined}>
+              <Link to={`/n/${n._id}`} className="row-link"><strong>{n.title}</strong></Link>
+              {offline && !offline.has(n._id) && <span className="muted">غير منزّلة</span>}
+            </li>
           ))}
         </ul>
       )}

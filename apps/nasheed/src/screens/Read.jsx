@@ -7,6 +7,9 @@ import { confirmDelete, deleteWithUndo } from "../ui/deleteNasheed";
 import { toast } from "../ui/toast.jsx";
 import { buildNasheedPdf, sharePdf, printPdf, pdfFileName } from "../pdf";
 import { FONTS, readFont, saveFont } from "../ui/fonts";
+import { usePlayer } from "../player/PlayerProvider.jsx";
+import AddToList from "../ui/AddToList.jsx";
+import { offlineNasheed } from "../offline/store";
 
 // One nasheed for reading on a phone (owner, 2026-11-27), laid out like the
 // PDF. The manager also gets «تعديل» and «حذف». Anyone signed in (who may
@@ -14,6 +17,7 @@ import { FONTS, readFont, saveFont } from "../ui/fonts";
 // «إنشاء PDF» makes it, then «مشاركة» and «طباعة» act on their own tap.
 export default function Read({ id }) {
   const { user } = useSession();
+  const player = usePlayer();
   const [nasheed, setNasheed] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -31,10 +35,14 @@ export default function Read({ id }) {
     setNasheed(null);
     setError("");
     setReady(null);
-    api.getPublic(id).then((res) => {
+    api.getPublic(id).then(async (res) => {
       if (!alive) return;
-      if (!res.ok) setError(api.errorText(res, { NOT_FOUND: "الأنشودة غير موجودة" }));
-      else setNasheed(res.data.nasheed);
+      if (res.ok) { setNasheed(res.data.nasheed); return; }
+      // Without internet, a nasheed downloaded to this device (owner, 2026-12-03).
+      const kept = res.status === 0 ? await offlineNasheed(id) : null;
+      if (!alive) return;
+      if (kept) setNasheed(kept);
+      else setError(api.errorText(res, { NOT_FOUND: "الأنشودة غير موجودة" }));
     });
     return () => { alive = false; };
   }, [id]);
@@ -84,6 +92,12 @@ export default function Read({ id }) {
         ))}
       </div>
       <h1 className="read-title" style={{ fontFamily: font.family }}>{nasheed.title}</h1>
+      {nasheed.audio && (
+        <div className="row listen">
+          <button type="button" className="primary" onClick={() => player.playOne(nasheed)}>استماع</button>
+          <AddToList nasheed={nasheed} />
+        </div>
+      )}
       <NasheedLines lines={nasheed.lines} size={25} font={font.family} />
       {user && (
         <div className="row actions">
