@@ -5,6 +5,7 @@ import { can, useSession } from "../session.jsx";
 import { byTitle, search, searchIndex } from "../arabic";
 import { readLibrary, saveLibrary } from "../offline/libraryCache";
 import { downloadedIds } from "../offline/store";
+import { saveBrowse } from "../browse";
 
 // Every nasheed, A–Z, with a search over the title and every line (owner,
 // 2026-11-27). Anyone may read; the manager also sees «إضافة أنشودة» and
@@ -37,6 +38,8 @@ export default function Library() {
 
   const index = useMemo(() => searchIndex(list), [list]);
   const shown = useMemo(() => search(index, query), [index, query]);
+  // What is shown is what the reading page moves through (owner, 2026-12-04).
+  useEffect(() => { if (list) saveBrowse(shown.map((n) => n._id)); }, [list, shown]);
 
   return (
     <section className="page">

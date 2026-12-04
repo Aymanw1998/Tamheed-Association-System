@@ -100,3 +100,13 @@ test("no total while the library is loading or failed to load", async () => {
   const c = await render();
   expect(c.querySelector(".library-total")).toBeNull();
 });
+
+// Owner, 2026-12-04: the reading page moves through what the library shows.
+test("the library keeps the list it shows for «السابقة» / «التالية», search results too", async () => {
+  window.sessionStorage.clear();
+  const c = await render();
+  const kept = () => JSON.parse(window.sessionStorage.getItem("nasheed.browse"));
+  expect(kept()).toEqual(["a", "c", "b"].map((x) => x.repeat(24)));
+  await type(c.querySelector("input[type=search]"), "بدر");
+  expect(kept()).toEqual(["a", "c"].map((x) => x.repeat(24)));
+});

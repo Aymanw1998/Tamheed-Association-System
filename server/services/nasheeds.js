@@ -14,7 +14,8 @@ const badInput = (message) => fail(400, "BAD_INPUT", message);
 const notFound = () => fail(404, "NOT_FOUND", "الأنشودة غير موجودة");
 const stale = () => fail(409, "STALE", "تغيّرت الأنشودة في هذه الأثناء. أعد التحميل.");
 
-// For search: no tashkeel or tatweel, one alif, ي for ى, ه for ة, lower case.
+// For search: no tashkeel or tatweel, one alif, ي for ى, ه for ة, ء for ؤ and
+// ئ (owner, 2026-12-04), lower case.
 // The app keeps a copy (apps/nasheed/src/arabic.js).
 function normalizeArabic(value) {
   return String(value ?? "")
@@ -22,6 +23,7 @@ function normalizeArabic(value) {
     .replace(/[أإآٱ]/g, "ا")
     .replace(/ى/g, "ي")
     .replace(/ة/g, "ه")
+    .replace(/[ؤئ]/g, "ء")
     .toLowerCase();
 }
 

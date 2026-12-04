@@ -343,7 +343,7 @@ a.button.primary { background: var(--color-primary-500); border-color: transpare
 .youtube-link { margin-top: var(--space-2); flex-wrap: wrap; }
 .youtube-link input { flex: 1 1 14em; min-width: 0; }
 .listen { margin-bottom: var(--space-4); }
-main.with-player { padding-bottom: 140px; }
+main.with-player { padding-bottom: 200px; }
 .mini-player {
   position: fixed; inset-inline: 0; bottom: 0; z-index: 20;
   background: var(--color-surface); border-top: 1px solid var(--line);
@@ -351,8 +351,13 @@ main.with-player { padding-bottom: 140px; }
   padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom));
 }
 .mini-player .mini-title { font-weight: 600; text-decoration: none; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mini-player .mini-controls { align-items: center; }
-.mini-player input[type=range] { min-width: 0; direction: ltr; }
+.mini-player .mini-seek { align-items: center; font-variant-numeric: tabular-nums; }
+.mini-player input[type=range] { min-width: 0; direction: ltr; height: 28px; }
+/* Large enough for a thumb (owner, 2026-12-04). */
+.mini-player .mini-controls { display: flex; justify-content: center; align-items: center; gap: var(--space-4, 16px); }
+.mini-player .mini-skip { min-width: 52px; min-height: 52px; font-size: 1.5rem; padding: 0; border-radius: 50%; }
+.mini-player .mini-play { min-width: 64px; min-height: 64px; font-size: 1.9rem; padding: 0; border-radius: 50%; }
+.mini-player [aria-label="إغلاق المشغّل"] { min-width: 44px; min-height: 44px; }
 
 /* «قوائمي» (owner, 2026-12-03). */
 .playlists, .list-items { list-style: none; padding: 0; margin: 0 0 var(--space-4); }
@@ -364,3 +369,18 @@ main.with-player { padding-bottom: 140px; }
 .library-list li.not-downloaded { opacity: 0.55; }
 .library-list li .muted { font-size: var(--fs-sm, 0.875rem); }
 .downloads { margin-bottom: var(--space-4); }
+
+/* Moving between nasheeds (owner, 2026-12-04): «السابقة» on the right, as the
+   page reads, «التالية» on the left. */
+.read-nav { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); }
+.read-nav button { min-width: 96px; min-height: 44px; }
+.read-nav .nav-prev::before { content: "→ "; }
+.read-nav .nav-next::after { content: " ←"; }
+
+/* The quick search from the header (owner, 2026-12-04). */
+.wave-actions .wave-search { font-size: 1.1rem; min-width: 40px; }
+.quick-search { max-width: 1000px; margin: 0 auto; padding: var(--space-3) var(--space-4); background: var(--color-surface); border-bottom: 1px solid var(--line); box-sizing: border-box; }
+.quick-search input[type=search] { min-height: 48px; font-size: var(--fs-base); }
+.quick-results { margin: var(--space-2) 0 0; max-height: 60vh; overflow-y: auto; }
+.quick-results .row-link { display: flex; flex-direction: column; gap: 2px; }
+.quick-line { font-size: 0.85em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

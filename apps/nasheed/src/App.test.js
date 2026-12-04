@@ -12,6 +12,7 @@ jest.mock("./api", () => ({
   logout: jest.fn(),
   listPublic: jest.fn(),
   listTrash: jest.fn(),
+  getPublic: jest.fn(),
 }));
 
 const NASHEED = { _id: "a".repeat(24), title: "أوقدت في قلبي هواك", lines: [{ kind: "verse", sadr: "ص", ajuz: "ع" }], updatedAt: "2026-11-27T10:00:00.000Z" };
@@ -21,6 +22,7 @@ beforeEach(() => {
   api.getMe.mockImplementation(() => fail(401, { code: "NASHEED_SIGNED_OUT" }));
   api.listPublic.mockImplementation(() => ok({ nasheeds: [NASHEED] }));
   api.logout.mockImplementation(() => ok());
+  api.getPublic.mockImplementation(() => ok({ nasheed: NASHEED }));
 });
 afterEach(async () => { await unmountAll(); jest.clearAllMocks(); });
 
@@ -172,4 +174,16 @@ test("«سلة المحذوفات» shows on the library and opens /trash only w
   expect(window.location.pathname).toBe("/trash");
   expect(c.querySelector("h1").textContent).toBe("سلة المحذوفات");
   expect(api.listTrash).toHaveBeenCalled();
+});
+
+// Owner, 2026-12-04: 🔍 in the header on every page but the library.
+test("🔍 opens the quick search on other pages, not on the library; opening a result closes it", async () => {
+  const c = await mount(<App />);
+  expect(c.querySelector("[aria-label='بحث سريع']")).toBeNull();
+  await act(async () => { window.history.pushState(null, "", "/lists"); window.dispatchEvent(new PopStateEvent("popstate")); });
+  await click(c.querySelector("[aria-label='بحث سريع']"));
+  await type(c.querySelector(".quick-search input"), "أوقدت");
+  await click(c.querySelector(".quick-results a"));
+  expect(window.location.pathname).toBe(`/n/${NASHEED._id}`);
+  expect(c.querySelector(".quick-search")).toBeNull();
 });

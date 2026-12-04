@@ -20,8 +20,10 @@ export function usePath() {
 }
 
 // A link that navigates inside the app; a modified click opens it normally.
-export function Link({ to, children, ...rest }) {
+// An onClick of its own runs first (and may cancel with preventDefault).
+export function Link({ to, children, onClick: alsoOnClick, ...rest }) {
   const onClick = (event) => {
+    alsoOnClick?.(event);
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     navigate(to);

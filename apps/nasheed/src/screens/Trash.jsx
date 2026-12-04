@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "../api";
 import { Link } from "../router.jsx";
 import { toast } from "../ui/toast.jsx";
+import { search, searchIndex } from "../arabic";
 
 // «سلة المحذوفات» of the nasheed site (owner, 2026-11-30): the deleted
 // nasheeds, kept 30 days (no longer in the main system's bin). «استعادة» for
@@ -16,6 +17,10 @@ const day = (iso) => {
 export default function Trash() {
   const [state, setState] = useState({ loading: true, items: [], error: "" });
   const [busy, setBusy] = useState("");
+  // The same search as everywhere (owner, 2026-12-04), over the titles.
+  const [query, setQuery] = useState("");
+  const index = useMemo(() => searchIndex(state.items, (item) => item.label), [state.items]);
+  const shown = useMemo(() => search(index, query), [index, query]);
 
   const load = useCallback(async () => {
     const res = await api.listTrash();
@@ -42,7 +47,13 @@ export default function Trash() {
       <p className="back"><Link to="/">كل الأناشيد</Link></p>
       <h1>سلة المحذوفات</h1>
       <p className="muted">الأنشودة المحذوفة تبقى هنا 30 يومًا، ثم تُحذف نهائيًا.</p>
+      {state.items.length > 0 && (
+        <div className="toolbar">
+          <input type="search" aria-label="بحث في سلة المحذوفات" placeholder="ابحث بعنوان" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </div>
+      )}
       {state.loading && <p className="center muted">جارٍ التحميل…</p>}
+      {state.items.length > 0 && shown.length === 0 && <p className="center muted">لا توجد نتائج</p>}
       {!state.loading && state.error && (
         <div role="alert" className="card">
           <p className="error">{state.error}</p>
@@ -50,9 +61,9 @@ export default function Trash() {
         </div>
       )}
       {!state.loading && !state.error && state.items.length === 0 && <p className="center muted">سلة المحذوفات فارغة</p>}
-      {state.items.length > 0 && (
+      {shown.length > 0 && (
         <ul className="list trash-list">
-          {state.items.map((item) => (
+          {shown.map((item) => (
             <li key={item.id} className="trash-item">
               <strong>{item.label}</strong>
               <span className="muted trash-meta">

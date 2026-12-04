@@ -1,5 +1,6 @@
 // The read page (owner, 2026-11-27): one nasheed laid out like the PDF, for
 // reading on a phone; edit and delete only for the signed-in manager.
+import { act } from "react";
 import Read from "./Read.jsx";
 import * as api from "../api";
 import * as pdf from "../pdf";
@@ -154,4 +155,81 @@ test("offline a downloaded nasheed opens from the device", async () => {
   const c = await render();
   await flush();
   expect(c.querySelector("h1").textContent).toBe(NASHEED.title);
+});
+
+// Moving fast between nasheeds (owner, 2026-12-04): shown at once from the
+// library kept on the device, «السابقة» / «التالية» through the list the
+// reader came from, and a swipe (finger left to right = the next one).
+describe("moving between nasheeds", () => {
+  const B = "b".repeat(24);
+  const C = "c".repeat(24);
+  const at = () => window.location.pathname;
+  beforeEach(() => {
+    api.getMe.mockImplementation(() => fail(401, {}));
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
+
+  test("the nasheed shows at once from the kept library, then the server's copy replaces it", async () => {
+    window.localStorage.setItem("nasheed.library", JSON.stringify([{ ...NASHEED, title: "كما حُفظ" }]));
+    let answer;
+    api.getPublic.mockImplementation(() => new Promise((r) => { answer = r; }));
+    const c = await render();
+    expect(c.querySelector("h1").textContent).toBe("كما حُفظ");
+    expect(c.textContent).not.toContain("جارٍ التحميل");
+    await act(async () => { answer({ status: 200, ok: true, data: { ok: true, nasheed: NASHEED } }); });
+    expect(c.querySelector("h1").textContent).toBe(NASHEED.title);
+  });
+
+  test("without internet the kept copy stays, with no error", async () => {
+    window.localStorage.setItem("nasheed.library", JSON.stringify([NASHEED]));
+    api.getPublic.mockImplementation(() => fail(0, {}));
+    const c = await render();
+    expect(c.querySelector("h1").textContent).toBe(NASHEED.title);
+    expect(c.querySelector("[role=alert]")).toBeNull();
+  });
+
+  test("«السابقة» and «التالية» move through the list the reader came from", async () => {
+    window.sessionStorage.setItem("nasheed.browse", JSON.stringify([B, ID, C]));
+    const c = await render();
+    expect(c.querySelector(".read-nav").textContent).toContain("2 من 3");
+    await click(button(c, "التالية"));
+    expect(at()).toBe(`/n/${C}`);
+    await click(button(c, "السابقة"));
+    expect(at()).toBe(`/n/${B}`);
+  });
+
+  test("with no list kept, the whole library A–Z; nothing past the ends", async () => {
+    window.localStorage.setItem("nasheed.library", JSON.stringify([
+      { ...NASHEED, _id: C, title: "ياء" }, { ...NASHEED, title: "ثاء" }, { ...NASHEED, _id: B, title: "تاء" },
+    ]));
+    const c = await render();
+    expect(c.querySelector(".read-nav").textContent).toContain("2 من 3");
+    window.sessionStorage.setItem("nasheed.browse", JSON.stringify([ID, B]));
+    const d = await render();
+    expect(button(d, "السابقة")).toBeUndefined();
+    expect(button(d, "التالية")).toBeDefined();
+  });
+
+  const swipe = async (el, dx, dy = 0) => {
+    const touch = (x, y) => ({ clientX: x, clientY: y });
+    await act(async () => {
+      el.dispatchEvent(Object.assign(new Event("touchstart", { bubbles: true }), { touches: [touch(200, 300)] }));
+      el.dispatchEvent(Object.assign(new Event("touchend", { bubbles: true }), { changedTouches: [touch(200 + dx, 300 + dy)] }));
+    });
+  };
+
+  test("a swipe left to right opens the next, right to left the previous; a scroll does nothing", async () => {
+    window.sessionStorage.setItem("nasheed.browse", JSON.stringify([B, ID, C]));
+    const c = await render();
+    const lines = c.querySelector(".nasheed-lines");
+    await swipe(lines, 30);
+    await swipe(lines, 80, 120);
+    expect(at()).toBe(`/n/${ID}`);
+    await swipe(lines, 100);
+    expect(at()).toBe(`/n/${C}`);
+    window.history.replaceState(null, "", `/n/${ID}`);
+    await swipe(lines, -100);
+    expect(at()).toBe(`/n/${B}`);
+  });
 });

@@ -3,7 +3,7 @@
 // shows only where the server says this user may purge.
 import Trash from "./Trash.jsx";
 import * as api from "../api";
-import { mount, unmountAll, ok, fail, flush, click, button, byText, toastText } from "../testUtils";
+import { mount, unmountAll, ok, fail, flush, click, button, byText, toastText, type } from "../testUtils";
 
 jest.mock("../api", () => ({ ...jest.requireActual("../api"), listTrash: jest.fn(), restoreFromTrash: jest.fn(), purgeFromTrash: jest.fn() }));
 
@@ -76,4 +76,16 @@ test("a failed restore says why and keeps the row", async () => {
   await click(byText(rowOf(c, "طلع البدر"), "button", "استعادة"));
   expect(toastText()).toContain("توجد أنشودة بهذا العنوان");
   expect(rowOf(c, "طلع البدر")).toBeDefined();
+});
+
+// Owner, 2026-12-04: the same search as everywhere, over the titles.
+test("a search over the titles, loose like everywhere else", async () => {
+  const c = await render();
+  const titles = () => [...c.querySelectorAll(".trash-item strong")].map((s) => s.textContent);
+  await type(c.querySelector("input[type=search]"), "بدير");
+  expect(titles()).toEqual(["طلع البدر علينا"]);
+  await type(c.querySelector("input[type=search]"), "لا شيء هنا");
+  expect(c.textContent).toContain("لا توجد نتائج");
+  await type(c.querySelector("input[type=search]"), "");
+  expect(titles()).toHaveLength(2);
 });

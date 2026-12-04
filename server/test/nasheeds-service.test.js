@@ -170,6 +170,9 @@ test("normalizeArabic folds hamza, ta marbuta and alif maqsura and drops tashkee
   assert.equal(normalizeArabic("إِلَى"), normalizeArabic("الي"));
   assert.equal(normalizeArabic("آمـــين"), normalizeArabic("امين"));
   assert.equal(normalizeArabic("ABC"), "abc");
+  // Owner, 2026-12-04: ؤ and ئ count as ء, as in the app's copy.
+  assert.equal(normalizeArabic("مسئول"), "مسءول");
+  assert.equal(normalizeArabic("مسؤول"), "مسءول");
 });
 
 // Codex, 2026-11-28, finding 6: «تراجع» on the nasheed site and a restore in

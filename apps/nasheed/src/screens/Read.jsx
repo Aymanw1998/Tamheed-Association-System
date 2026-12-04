@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as api from "../api";
 import { Link, navigate } from "../router.jsx";
 import { can, useSession } from "../session.jsx";
@@ -10,6 +10,11 @@ import { FONTS, readFont, saveFont } from "../ui/fonts";
 import { usePlayer } from "../player/PlayerProvider.jsx";
 import AddToList from "../ui/AddToList.jsx";
 import { offlineNasheed } from "../offline/store";
+import { keptNasheed, neighbours } from "../browse";
+
+// A swipe (owner, 2026-12-04): at least this far sideways, and clearly more
+// sideways than down, so scrolling the lines never turns the page.
+const SWIPE_PX = 60;
 
 // One nasheed for reading on a phone (owner, 2026-11-27), laid out like the
 // PDF. The manager also gets «تعديل» and «حذف». Anyone signed in (who may
@@ -30,22 +35,42 @@ export default function Read({ id }) {
   const current = useRef(id);
   current.current = id;
 
+  // Shown at once as the library kept on the device has it (owner,
+  // 2026-12-04); the server's copy then replaces it.
   useEffect(() => {
     let alive = true;
-    setNasheed(null);
+    const shown = keptNasheed(id);
+    setNasheed(shown);
     setError("");
     setReady(null);
+    if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
     api.getPublic(id).then(async (res) => {
       if (!alive) return;
       if (res.ok) { setNasheed(res.data.nasheed); return; }
-      // Without internet, a nasheed downloaded to this device (owner, 2026-12-03).
-      const kept = res.status === 0 ? await offlineNasheed(id) : null;
+      // Without internet, the kept copy, or one downloaded to this device (owner, 2026-12-03).
+      const kept = res.status === 0 ? (shown || await offlineNasheed(id)) : null;
       if (!alive) return;
       if (kept) setNasheed(kept);
-      else setError(api.errorText(res, { NOT_FOUND: "الأنشودة غير موجودة" }));
+      else { setNasheed(null); setError(api.errorText(res, { NOT_FOUND: "الأنشودة غير موجودة" })); }
     });
     return () => { alive = false; };
   }, [id]);
+
+  const near = useMemo(() => neighbours(id), [id]);
+  const go = (to) => { if (to) navigate(`/n/${to}`); };
+  const start = useRef(null);
+  const touchStart = (e) => { const t = e.touches?.[0]; start.current = t ? { x: t.clientX, y: t.clientY } : null; };
+  const touchEnd = (e) => {
+    const t = e.changedTouches?.[0];
+    const from = start.current;
+    start.current = null;
+    if (!t || !from || !near) return;
+    const dx = t.clientX - from.x;
+    const dy = t.clientY - from.y;
+    if (Math.abs(dx) < SWIPE_PX || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
+    // Finger left to right = the next one, like a page of an Arabic book.
+    go(dx > 0 ? near.next : near.prev);
+  };
 
   const remove = async () => {
     if (!(await confirmDelete(nasheed.title))) return;
@@ -83,8 +108,15 @@ export default function Read({ id }) {
   if (!nasheed) return <p className="center muted">جارٍ التحميل…</p>;
 
   return (
-    <article className="page read">
+    <article className="page read" onTouchStart={touchStart} onTouchEnd={touchEnd}>
       <p className="back"><Link to="/">كل الأناشيد</Link></p>
+      {near && near.total > 1 && (
+        <nav className="read-nav" aria-label="التنقل بين الأناشيد">
+          {near.prev ? <button type="button" className="nav-prev" onClick={() => go(near.prev)}>السابقة</button> : <span />}
+          <span className="muted">{near.index + 1} من {near.total}</span>
+          {near.next ? <button type="button" className="nav-next" onClick={() => go(near.next)}>التالية</button> : <span />}
+        </nav>
+      )}
       <div className="row font-pick" role="group" aria-label="الخط">
         <span className="muted">الخط:</span>
         {FONTS.map((f) => (

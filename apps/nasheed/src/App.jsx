@@ -12,6 +12,8 @@ import WaveHero from "./ui/WaveHero.jsx";
 import { PlayerProvider, usePlayer } from "./player/PlayerProvider.jsx";
 import MiniPlayer from "./player/MiniPlayer.jsx";
 import { sourceFor } from "./offline/store";
+import QuickSearch from "./ui/QuickSearch.jsx";
+import { useEffect, useState } from "react";
 
 // The nasheed site (owner, 2026-11-27). Guests read the library; the manager
 // (nasheeds.create, .edit, .delete, each its own key) adds, edits, deletes;
@@ -40,10 +42,13 @@ function Screen({ path }) {
 
 // The header «موج الصوت» (owner, 2026-11-28): full on the library, a lower
 // strip on the other screens so a nasheed's lines start near the top.
-function Header({ path }) {
+// 🔍 (owner, 2026-12-04) opens the quick search on every page but the
+// library, which has its own field.
+function Header({ path, onSearch }) {
   const { user, loading, signOut } = useSession();
   return (
     <WaveHero compact={path !== "/"}>
+      {path !== "/" && <button type="button" className="wave-search" aria-label="بحث سريع" onClick={onSearch}>🔍</button>}
       <Link to="/lists">قوائمي</Link>
       {!loading && (user ? (
         <>
@@ -60,10 +65,13 @@ function Header({ path }) {
 function Shell() {
   const path = usePath();
   const { current } = usePlayer();
+  const [searching, setSearching] = useState(false);
+  useEffect(() => { setSearching(false); }, [path]);
   if (path === "/login") return <Screen path={path} />;
   return (
     <>
-      <Header path={path} />
+      <Header path={path} onSearch={() => setSearching((on) => !on)} />
+      {searching && <QuickSearch onClose={() => setSearching(false)} />}
       <main id="main" className={current ? "with-player" : undefined}><Screen path={path} /></main>
       <MiniPlayer />
     </>

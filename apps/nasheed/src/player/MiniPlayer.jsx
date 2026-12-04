@@ -17,13 +17,17 @@ export default function MiniPlayer() {
         <Link to={`/n/${current.id}`} className="grow mini-title">{current.title}</Link>
         <button type="button" aria-label="إغلاق المشغّل" onClick={close}>✕</button>
       </div>
-      <div className="row mini-controls">
-        {many && <button type="button" aria-label="السابق" onClick={prev}>⏮</button>}
-        <button type="button" className="primary" aria-label={playing ? "إيقاف مؤقت" : "تشغيل"} onClick={toggle}>{playing ? "⏸" : "▶"}</button>
-        {many && <button type="button" aria-label="التالي" onClick={next}>⏭</button>}
+      {/* Left to right like any player, also in this right-to-left page (owner,
+          2026-12-04): the time played at the start of the bar, ⏮ on the left. */}
+      <div className="row mini-seek" dir="ltr">
         <span className="muted">{clock(position)}</span>
         <input type="range" className="grow" aria-label="موضع التشغيل" min="0" max={duration || 0} step="1" value={Math.min(position, duration || 0)} onChange={(e) => seek(Number(e.target.value))} />
         <span className="muted">{clock(duration)}</span>
+      </div>
+      <div className="mini-controls" dir="ltr">
+        {many && <button type="button" className="mini-skip" aria-label="السابق" onClick={prev}>⏮</button>}
+        <button type="button" className="primary mini-play" aria-label={playing ? "إيقاف مؤقت" : "تشغيل"} onClick={toggle}>{playing ? "⏸" : "▶"}</button>
+        {many && <button type="button" className="mini-skip" aria-label="التالي" onClick={next}>⏭</button>}
       </div>
       {error && <p role="alert" className="error">{error}</p>}
     </div>
