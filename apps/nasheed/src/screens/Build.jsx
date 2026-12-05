@@ -5,6 +5,7 @@ import { toast } from "../ui/toast.jsx";
 import { byTitle, search, searchIndex } from "../arabic";
 import { buildNasheedPdf, sharePdf, printPdf, pdfFileName, HEADING_MAX } from "../pdf";
 import { readFont } from "../ui/fonts";
+import { CloseIcon, DownIcon, UpIcon } from "../ui/icons.jsx";
 
 // Build a list for a performance or a rehearsal (owner, 2026-11-27): pick
 // nasheeds from the library, put them in order, type a heading if wanted, and
@@ -105,9 +106,9 @@ export default function Build() {
             {picked.map((item, i) => (
               <li key={item.key}>
                 <span className="grow">{item.title}</span>
-                <button type="button" aria-label={`تحريك «${item.title}» للأعلى`} disabled={i === 0} onClick={() => move(i, -1)}>▲</button>
-                <button type="button" aria-label={`تحريك «${item.title}» للأسفل`} disabled={i === picked.length - 1} onClick={() => move(i, 1)}>▼</button>
-                <button type="button" aria-label={`إزالة «${item.title}» من القائمة`} onClick={() => remove(item.key)}>✕</button>
+                <button type="button" aria-label={`تحريك «${item.title}» للأعلى`} disabled={i === 0} onClick={() => move(i, -1)}><UpIcon /></button>
+                <button type="button" aria-label={`تحريك «${item.title}» للأسفل`} disabled={i === picked.length - 1} onClick={() => move(i, 1)}><DownIcon /></button>
+                <button type="button" aria-label={`إزالة «${item.title}» من القائمة`} onClick={() => remove(item.key)}><CloseIcon size={20} /></button>
               </li>
             ))}
           </ol>

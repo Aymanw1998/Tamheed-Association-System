@@ -4,6 +4,7 @@ import { Link, navigate } from "../router.jsx";
 import { confirmDelete, deleteWithUndo } from "../ui/deleteNasheed";
 import { saveDraft, loadDraft, clearDraft } from "../ui/draft";
 import AudioField from "../ui/AudioField.jsx";
+import { CloseIcon, DownIcon, GripIcon, UpIcon } from "../ui/icons.jsx";
 
 // Adding or editing a nasheed (owner, 2026-11-27): the title, then one row
 // per line. A verse row has two fields (صدر on the right, عجز on the left), a
@@ -246,10 +247,10 @@ export default function Edit({ id }) {
                   {row.kind === "break" && <span aria-label={`فاصل ${n}`}>***</span>}
                 </div>
                 <div className="line-tools">
-                  <button type="button" className="drag-handle" aria-label={`اسحب لنقل السطر ${n}`} title="اسحب لنقل السطر" onPointerDown={startDrag(row.key)}>⠿</button>
-                  <button type="button" aria-label={`تحريك السطر ${n} للأعلى`} disabled={i === 0} onClick={() => edit(move)(i, -1)}>▲</button>
-                  <button type="button" aria-label={`تحريك السطر ${n} للأسفل`} disabled={i === rows.length - 1} onClick={() => edit(move)(i, 1)}>▼</button>
-                  <button type="button" aria-label={`حذف السطر ${n}`} onClick={() => edit(removeRow)(row.key)}>✕</button>
+                  <button type="button" className="drag-handle" aria-label={`اسحب لنقل السطر ${n}`} title="اسحب لنقل السطر" onPointerDown={startDrag(row.key)}><GripIcon /></button>
+                  <button type="button" aria-label={`تحريك السطر ${n} للأعلى`} disabled={i === 0} onClick={() => edit(move)(i, -1)}><UpIcon /></button>
+                  <button type="button" aria-label={`تحريك السطر ${n} للأسفل`} disabled={i === rows.length - 1} onClick={() => edit(move)(i, 1)}><DownIcon /></button>
+                  <button type="button" aria-label={`حذف السطر ${n}`} onClick={() => edit(removeRow)(row.key)}><CloseIcon size={20} /></button>
                 </div>
               </li>
             );

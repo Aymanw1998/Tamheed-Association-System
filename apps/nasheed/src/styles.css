@@ -355,8 +355,8 @@ main.with-player { padding-bottom: 200px; }
 .mini-player input[type=range] { min-width: 0; direction: ltr; height: 28px; }
 /* Large enough for a thumb (owner, 2026-12-04). */
 .mini-player .mini-controls { display: flex; justify-content: center; align-items: center; gap: var(--space-4, 16px); }
-.mini-player .mini-skip { min-width: 52px; min-height: 52px; font-size: 1.5rem; padding: 0; border-radius: 50%; }
-.mini-player .mini-play { min-width: 64px; min-height: 64px; font-size: 1.9rem; padding: 0; border-radius: 50%; }
+.mini-player .mini-skip { width: 52px; height: 52px; min-height: 52px; padding: 0; border-radius: 50%; border: none; background: var(--color-primary-50); color: var(--color-primary-700); }
+.mini-player .mini-play { width: 64px; height: 64px; min-height: 64px; padding: 0; border-radius: 50%; }
 .mini-player [aria-label="إغلاق المشغّل"] { min-width: 44px; min-height: 44px; }
 
 /* «قوائمي» (owner, 2026-12-03). */
@@ -377,10 +377,25 @@ main.with-player { padding-bottom: 200px; }
 .read-nav .nav-prev::before { content: "→ "; }
 .read-nav .nav-next::after { content: " ←"; }
 
-/* The quick search from the header (owner, 2026-12-04). */
-.wave-actions .wave-search { font-size: 1.1rem; min-width: 40px; }
-.quick-search { max-width: 1000px; margin: 0 auto; padding: var(--space-3) var(--space-4); background: var(--color-surface); border-bottom: 1px solid var(--line); box-sizing: border-box; }
-.quick-search input[type=search] { min-height: 48px; font-size: var(--fs-base); }
-.quick-results { margin: var(--space-2) 0 0; max-height: 60vh; overflow-y: auto; }
-.quick-results .row-link { display: flex; flex-direction: column; gap: 2px; }
+/* The search on every page (owner, 2026-12-04): a field always open under the
+   header; the results open over the page, so the page does not jump. */
+.quick-search { position: relative; z-index: 15; max-width: 1000px; margin: 0 auto; padding: var(--space-3) var(--space-4) 0; box-sizing: border-box; }
+.quick-field { position: relative; display: flex; align-items: center; }
+.quick-field > .icon { position: absolute; inset-inline-start: 14px; color: var(--muted); pointer-events: none; }
+.quick-search input[type=search] { width: 100%; min-height: 48px; font-size: var(--fs-base); border-radius: var(--radius-lg); padding-inline: 44px; box-sizing: border-box; }
+.quick-search input[type=search]::-webkit-search-cancel-button { display: none; }
+.quick-field .quick-clear { position: absolute; inset-inline-end: 4px; min-height: 40px; min-width: 40px; padding: 0; border: none; background: transparent; color: var(--muted); }
+.quick-results, .quick-none { position: absolute; inset-inline: var(--space-4); top: calc(100% + 4px); margin: 0; background: var(--color-surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12); }
+.quick-none { padding: var(--space-3); }
+.quick-results { max-height: 60vh; overflow-y: auto; }
+.quick-results { display: block; padding: var(--space-1, 4px); }
+.quick-results > li { border: none; border-radius: 0; background: none; animation: none; }
+.quick-results > li + li { border-top: 1px solid var(--line); }
+.quick-results .row-link { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; border-radius: var(--radius-md, 8px); }
+.quick-line { max-width: 100%; }
 .quick-line { font-size: 0.85em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Drawn icons (owner, 2026-12-04): centred in their buttons, in the button's colour. */
+.icon { display: block; flex: none; }
+button:has(> .icon) { display: inline-flex; align-items: center; justify-content: center; }
+button:has(> .icon:only-child) { min-width: 44px; padding-inline: 10px; }

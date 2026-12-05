@@ -176,14 +176,17 @@ test("«سلة المحذوفات» shows on the library and opens /trash only w
   expect(api.listTrash).toHaveBeenCalled();
 });
 
-// Owner, 2026-12-04: 🔍 in the header on every page but the library.
-test("🔍 opens the quick search on other pages, not on the library; opening a result closes it", async () => {
+// Owner, 2026-12-04: a search field always open under the header on every
+// page but the library, which has its own.
+test("the search field is open on other pages, not twice on the library; a result opens and empties it", async () => {
   const c = await mount(<App />);
-  expect(c.querySelector("[aria-label='بحث سريع']")).toBeNull();
+  expect(c.querySelector(".quick-search")).toBeNull();
   await act(async () => { window.history.pushState(null, "", "/lists"); window.dispatchEvent(new PopStateEvent("popstate")); });
-  await click(c.querySelector("[aria-label='بحث سريع']"));
-  await type(c.querySelector(".quick-search input"), "أوقدت");
+  const input = c.querySelector(".quick-search input");
+  expect(input).not.toBeNull();
+  await type(input, "أوقدت");
   await click(c.querySelector(".quick-results a"));
   expect(window.location.pathname).toBe(`/n/${NASHEED._id}`);
-  expect(c.querySelector(".quick-search")).toBeNull();
+  expect(c.querySelector(".quick-search input").value).toBe("");
+  expect(c.querySelector(".quick-results")).toBeNull();
 });

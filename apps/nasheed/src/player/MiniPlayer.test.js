@@ -21,10 +21,10 @@ test("the bar shows only while something is loaded, with the title linking to th
   await act(async () => { await player.playOne(A); });
   expect(c.querySelector(".mini-player a").getAttribute("href")).toBe(`/n/${A._id}`);
   expect(c.querySelector(".mini-player a").textContent).toBe("أوقدت");
-  await click(button(c, "⏸"));
+  await click(c.querySelector("[aria-label='إيقاف مؤقت']"));
   expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
   await flush();
-  expect(button(c, "▶")).toBeDefined();
+  expect(c.querySelector("[aria-label='تشغيل'] svg")).not.toBeNull();
   await click(c.querySelector("[aria-label='إغلاق المشغّل']"));
   expect(c.querySelector(".mini-player")).toBeNull();
 });
