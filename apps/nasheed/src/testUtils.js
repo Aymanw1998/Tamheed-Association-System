@@ -59,3 +59,23 @@ export async function submit(form) {
 }
 
 export const flush = () => act(async () => { await Promise.resolve(); });
+
+// A row of a list dragged by its handle (owner, 2026-12-05). jsdom lays
+// nothing out, so each row of the list is given a 50px-high box in order;
+// toY is where the pointer is let go (row n's middle is n * 50 + 25).
+export const layOutRows = (list) => [...list.children].forEach((row, i) => {
+  row.getBoundingClientRect = () => ({ top: i * 50, bottom: i * 50 + 50, height: 50, left: 0, right: 300, width: 300 });
+});
+const pointerAt = (el, type, clientY) => act(async () => {
+  el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientY, clientX: 10 }));
+});
+export async function dragRow(list, handle, toY) {
+  layOutRows(list);
+  await pointerAt(handle, "pointerdown", 0);
+  await pointerAt(window, "pointermove", toY);
+  layOutRows(list);
+  await pointerAt(window, "pointerup", toY);
+}
+export const press = (el, key) => act(async () => {
+  el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+});

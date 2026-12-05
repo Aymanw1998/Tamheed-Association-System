@@ -17,6 +17,7 @@ export const PrevIcon = (p) => <Svg fill {...p}><rect x="4.5" y="5" width="2.6" 
 export const NextIcon = (p) => <Svg fill {...p}><rect x="16.9" y="5" width="2.6" height="14" rx="1" stroke="none" /><path d="M5 6.2v11.6a.9.9 0 0 0 1.4.75l8.2-5.8a.9.9 0 0 0 0-1.5L6.4 5.45A.9.9 0 0 0 5 6.2z" stroke="none" /></Svg>;
 export const SearchIcon = (p) => <Svg {...p}><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5 20 20" /></Svg>;
 export const CloseIcon = (p) => <Svg {...p}><path d="M6 6l12 12M18 6 6 18" /></Svg>;
-export const UpIcon = (p) => <Svg {...p}><path d="M6 15l6-6 6 6" /></Svg>;
-export const DownIcon = (p) => <Svg {...p}><path d="M6 9l6 6 6-6" /></Svg>;
+export const UploadIcon = (p) => <Svg {...p}><path d="M12 16V4M7 9l5-5 5 5M5 20h14" /></Svg>;
+export const LinkIcon = (p) => <Svg {...p}><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" /></Svg>;
+export const ScissorsIcon = (p) => <Svg {...p}><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M8.6 7.6 20 18M8.6 16.4 20 6" /></Svg>;
 export const GripIcon = (p) => <Svg fill {...p}>{[7, 12, 17].flatMap((y) => [9, 15].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.6" stroke="none" />))}</Svg>;

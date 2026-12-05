@@ -27,19 +27,22 @@ const nasheedJson = express.json({ limit: "512kb" });
 
 const SERVER_ERROR = "حدث خطأ غير متوقع، حاول مرة أخرى";
 const DRIVE_DOWN = "تعذّر الوصول إلى التسجيل الآن. حاول مرة أخرى بعد قليل.";
-const NO_FILE = "اختر ملف التسجيل (MP3)";
+const NO_FILE = "اختر ملف صوت أو فيديو";
 
-// One MP3 per upload, kept in memory up to the cap (owner, 2026-12-03).
+// One file per upload (owner, 2026-12-03): any audio or video of any size
+// (owner, 2026-12-05), so it is written to a temporary file, never held in
+// memory, and removed when the request ends, whatever happened.
 function audioUpload() {
-  const { AUDIO_MAX_BYTES } = require("../../services/nasheeds");
-  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: AUDIO_MAX_BYTES, files: 1 } }).single("audio");
-  return (req, res, next) => upload(req, res, (error) => {
-    if (!error) return next();
-    if (error.code === "LIMIT_FILE_SIZE") {
-      return res.status(413).json({ ok: false, code: "TOO_BIG", message: `الملف أكبر من ${AUDIO_MAX_BYTES / 1024 / 1024} ميغابايت` });
-    }
-    return res.status(400).json({ ok: false, code: "BAD_AUDIO", message: NO_FILE });
-  });
+  const os = require("os");
+  const fs = require("fs");
+  const upload = multer({ dest: os.tmpdir(), limits: { files: 1 } }).single("audio");
+  return (req, res, next) => {
+    res.on("close", () => { if (req.file?.path) fs.promises.unlink(req.file.path).catch(() => {}); });
+    upload(req, res, (error) => {
+      if (!error) return next();
+      return res.status(400).json({ ok: false, code: "BAD_AUDIO", message: NO_FILE });
+    });
+  };
 }
 
 const NOT_IN_BIN = { ok: false, code: "NOT_FOUND", message: "الأنشودة غير موجودة في سلة المحذوفات" };
@@ -109,19 +112,28 @@ function createNasheedRouter({ library, bin, trash, auth, requireNasheed, audit,
   // requireNasheed lets in anyone holding one of the keys; each write checks
   // its own here (and stays visible to test/route-guards.test.js).
   router.post("/", requireNasheed, requirePermission("nasheeds.create"), handle(async (req) => ({ nasheed: await library().create(req.body || {}, req) })));
+  // Merging nasheeds into one (owner, 2026-12-05): it changes content and
+  // deletes, so it needs both keys.
+  router.post("/merge", requireNasheed, requirePermission("nasheeds.delete"), requirePermission("nasheeds.edit"), handle(async (req) => ({ nasheed: await library().merge(req.body || {}, req) })));
   router.put("/:id", requireNasheed, requirePermission("nasheeds.edit"), handle(async (req) => ({ nasheed: await library().update(req.params.id, req.body || {}, req) })));
   // A nasheed's recording (owner, 2026-12-03): whoever may edit the nasheed.
   router.put("/:id/audio", requireNasheed, requirePermission("nasheeds.edit"), audioUpload(), handle(async (req) => {
     if (!req.file) throw Object.assign(new Error(NO_FILE), { status: 400, code: "BAD_AUDIO" });
-    const { buffer, originalname } = req.file;
+    const { path, originalname } = req.file;
+    const { updatedAt, from, to } = req.body || {};
     // multer reads the file name as latin1; an Arabic name comes back whole.
-    return { nasheed: await library().setAudio(req.params.id, { buffer, name: repairMisencodedText(originalname), updatedAt: req.body?.updatedAt }, req) };
+    return { nasheed: await library().setAudioFromFile(req.params.id, { path, name: repairMisencodedText(originalname), updatedAt, from, to }, req) };
   }));
-  // Or the sound of one YouTube video (owner, 2026-12-04): converted on the
-  // server, which may take a minute (nginx gives this path 300 seconds).
-  router.put("/:id/audio/youtube", requireNasheed, requirePermission("nasheeds.edit"), handle(async (req) => ({
-    nasheed: await library().setAudioFromYoutube(req.params.id, { url: req.body?.url, updatedAt: req.body?.updatedAt }, req),
-  })));
+  // Or the sound of one video from a link (YouTube 2026-12-04, other sites
+  // 2026-12-05), optionally cut: converted on the server, which may take
+  // minutes (nginx gives these paths 30). /youtube is the old name, kept for
+  // a screen still open from before.
+  const fromLink = handle(async (req) => {
+    const { url, updatedAt, from, to } = req.body || {};
+    return { nasheed: await library().setAudioFromLink(req.params.id, { url, updatedAt, from, to }, req) };
+  });
+  router.put("/:id/audio/link", requireNasheed, requirePermission("nasheeds.edit"), fromLink);
+  router.put("/:id/audio/youtube", requireNasheed, requirePermission("nasheeds.edit"), fromLink);
   router.delete("/:id/audio", requireNasheed, requirePermission("nasheeds.edit"), handle(async (req) => ({ nasheed: await library().removeAudio(req.params.id, req.body || {}, req) })));
   router.delete("/:id", requireNasheed, requirePermission("nasheeds.delete"), handle((req) => library().remove(req.params.id, req)));
 

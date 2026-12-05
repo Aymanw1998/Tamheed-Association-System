@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
 import { Link, navigate } from "../router.jsx";
 import { usePlayer, itemFor } from "../player/PlayerProvider.jsx";
@@ -7,7 +7,8 @@ import { askPersist, downloadedIds, downloadNasheeds, removeDownloads, usage } f
 import { readLibrary } from "../offline/libraryCache";
 import { megabytes } from "../ui/AudioField.jsx";
 import { toast } from "../ui/toast.jsx";
-import { CloseIcon, DownIcon, PlayIcon, UpIcon } from "../ui/icons.jsx";
+import { CloseIcon, GripIcon, PlayIcon } from "../ui/icons.jsx";
+import { useDragOrder } from "../ui/useDragOrder";
 
 // «قوائمي» (owner, 2026-12-03): the listener's own playlists, on this device
 // only. /lists shows them; /lists/:id plays one from any nasheed, in order,
@@ -117,6 +118,14 @@ function OneList({ id }) {
   const list = lists.find((l) => l.id === id);
   const { library, offline, error } = useLibrary();
   const player = usePlayer();
+  // The order is changed by dragging a row by its handle (owner, 2026-12-05).
+  // A list may hold a nasheed twice, so a row is known by its place.
+  const itemsList = useRef(null);
+  const { dragKey, handleProps } = useDragOrder(itemsList, (from, to) => {
+    if (!list || from === to || to < 0 || to >= list.items.length) return undefined;
+    moveItem(list.id, from, to);
+    return to;
+  });
 
   if (!list) {
     return (
@@ -163,19 +172,18 @@ function OneList({ id }) {
       {offline && <p className="muted">لا يوجد اتصال بالإنترنت: تعمل الأناشيد المنزّلة على هذا الجهاز فقط.</p>}
       <Downloads list={list} nasheeds={rows.map((r) => r.item.nasheed).filter((n) => n?.audio)} />
       {rows.length ? (
-        <ol className="list-items">
+        <ol ref={itemsList} className="list-items">
           {rows.map((row, i) => {
             const playable = row.item.playable;
             const unavailable = !playable;
             return (
-              <li key={`${row.nasheedId}-${i}`} className={`list-item row${unavailable ? " unavailable" : ""}`}>
+              <li key={`${row.nasheedId}-${i}`} data-key={i} className={`list-item row${unavailable ? " unavailable" : ""}${dragKey === i ? " dragging" : ""}`}>
+                <button type="button" className="drag-handle" aria-label={`اسحب لنقل ${row.title}`} title="اسحب لتغيير الترتيب" {...handleProps(i, i)}><GripIcon /></button>
                 <button type="button" aria-label={`تشغيل ${row.title}`} disabled={!playable} onClick={() => playFrom(i)}><PlayIcon size={20} /></button>
                 <span className="grow">
                   <span className="item-title">{row.title}</span>
                   {unavailable && row.title !== UNAVAILABLE && <span className="muted">{UNAVAILABLE}</span>}
                 </span>
-                <button type="button" aria-label={`تحريك ${row.title} للأعلى`} disabled={i === 0} onClick={() => moveItem(list.id, i, i - 1)}><UpIcon /></button>
-                <button type="button" aria-label={`تحريك ${row.title} للأسفل`} disabled={i === rows.length - 1} onClick={() => moveItem(list.id, i, i + 1)}><DownIcon /></button>
                 <button type="button" aria-label={`إزالة ${row.title}`} onClick={() => removeItem(list.id, i)}><CloseIcon size={20} /></button>
               </li>
             );

@@ -219,7 +219,8 @@ const EXACT_GUARDS = {
   },
   "Notice/Notice.route.js": { "POST /:id/purge": "notices.purge" },
   // A nasheed's recording (owner, 2026-12-03): whoever may edit it.
-  "Nasheed/Nasheed.route.js": { "PUT /:id/audio": "nasheeds.edit", "PUT /:id/audio/youtube": "nasheeds.edit", "DELETE /:id/audio": "nasheeds.edit" },
+  // Any file or a link (2026-12-05); merging needs nasheeds.delete first, then nasheeds.edit.
+  "Nasheed/Nasheed.route.js": { "PUT /:id/audio": "nasheeds.edit", "PUT /:id/audio/youtube": "nasheeds.edit", "PUT /:id/audio/link": "nasheeds.edit", "DELETE /:id/audio": "nasheeds.edit", "POST /merge": "nasheeds.delete" },
   "InviteToken/InviteToken.route.js": {
     "POST /rules": "rules.edit",
     "GET /consent/:studentId": "consents.view",

@@ -241,6 +241,10 @@ const StartServer = async () => {
       .catch((err) => console.error('Admin powers:', err.message));
     // **********************************END - ALERTS POPUP***************************
     const httpServer = http.createServer(app)
+    // A nasheed recording of any size (owner, 2026-12-05) may take long to
+    // upload from a phone; Node's own default stops a request after 5 minutes.
+    // nginx in front still drops a client that stops sending (client_body_timeout).
+    httpServer.requestTimeout = 2 * 60 * 60 * 1000;
     const PORT = process.env.PORT || 5000;
     const NODE_ENV = process.env.NODE_ENV;
     await new Promise((resolve) => {

@@ -21,5 +21,7 @@ registerRoute(
   }, { denylist: [/^\/api(\/|$)/i, /\/[^/?]+\.[^/]+$/] }),
 );
 
-precacheAndRoute(self.__WB_MANIFEST);
+// pdf.js (the «استيراد من ملف» screen only, 2026-12-05) is fetched when used,
+// not downloaded by every visitor.
+precacheAndRoute(self.__WB_MANIFEST.filter((entry) => !/pdfjs/.test(entry.url)));
 cleanupOutdatedCaches();

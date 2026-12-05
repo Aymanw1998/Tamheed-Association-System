@@ -8,6 +8,8 @@ import Build from "./screens/Build.jsx";
 import Trash from "./screens/Trash.jsx";
 import SignIn from "./screens/SignIn.jsx";
 import Playlists from "./screens/Playlists.jsx";
+import Merge from "./screens/Merge.jsx";
+import Import from "./screens/Import.jsx";
 import WaveHero from "./ui/WaveHero.jsx";
 import { PlayerProvider, usePlayer } from "./player/PlayerProvider.jsx";
 import MiniPlayer from "./player/MiniPlayer.jsx";
@@ -22,6 +24,8 @@ import QuickSearch from "./ui/QuickSearch.jsx";
 //   /build       build a list       /login       staff sign-in
 //   /trash       «سلة المحذوفات» (nasheeds.delete, owner 2026-11-30)
 //   /lists       «قوائمي», /lists/:id one of them (anyone, owner 2026-12-03)
+//   /merge       merge nasheeds into one (nasheeds.edit and .delete, 2026-12-05)
+//   /import      create nasheeds from a Word or PDF file (nasheeds.create, 2026-12-05)
 const ID = "([0-9a-fA-F]{24})";
 
 function Screen({ path }) {
@@ -30,6 +34,8 @@ function Screen({ path }) {
   if (path === "/build") return <StaffOnly><Build /></StaffOnly>;
   if (path === "/trash") return <StaffOnly need="nasheeds.delete"><Trash /></StaffOnly>;
   if (path === "/lists") return <Playlists />;
+  if (path === "/import") return <StaffOnly need="nasheeds.create"><Import /></StaffOnly>;
+  if (path === "/merge") return <StaffOnly need="nasheeds.delete"><StaffOnly need="nasheeds.edit"><Merge /></StaffOnly></StaffOnly>;
   const list = path.match(/^\/lists\/([a-z0-9]{1,40})$/);
   if (list) return <Playlists id={list[1]} />;
   let m = path.match(new RegExp(`^/n/${ID}/edit$`));

@@ -314,8 +314,10 @@ a.button.primary { background: var(--color-primary-500); border-color: transpare
 .line-row[data-kind="verse"] .line-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 /* Dragging a row by its handle (owner, 2026-12-04): the finger moves the row, not the page. */
 .drag-handle { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
-.line-row.dragging { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); border-color: var(--primary); position: relative; z-index: 2; }
-.line-row.dragging .drag-handle { cursor: grabbing; }
+/* Every list is reordered this way, with no up/down buttons (owner, 2026-12-05). */
+.line-row.dragging, .picked li.dragging, .merge-picked li.dragging, .list-items li.dragging { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); border-color: var(--primary); background: var(--color-surface); position: relative; z-index: 2; }
+.dragging .drag-handle { cursor: grabbing; }
+.drag-handle { color: var(--color-text-secondary); }
 .line-row[data-kind="break"] .line-fields { text-align: center; letter-spacing: .3em; color: var(--color-text-secondary); align-self: center; }
 .line-tools { display: flex; gap: 4px; justify-content: flex-end; }
 .line-tools button { min-height: 36px; padding: 6px 10px; }
@@ -340,8 +342,35 @@ a.button.primary { background: var(--color-primary-500); border-color: transpare
    the player bar at the bottom of every page. */
 .audio-field { margin-top: var(--space-6, 24px); padding-top: var(--space-4); border-top: 1px solid var(--line); }
 .audio-field audio { width: 100%; margin: var(--space-2) 0; }
-.youtube-link { margin-top: var(--space-2); flex-wrap: wrap; }
-.youtube-link input { flex: 1 1 14em; min-width: 0; }
+/* Any file or link to MP3, optionally cut (owner, 2026-12-05). */
+.audio-field { max-width: 640px; }
+.audio-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
+.audio-head h2 { margin: 0; }
+.audio-current { display: grid; gap: var(--space-2); margin-bottom: var(--space-2); }
+.audio-current button { justify-self: start; }
+.audio-status { color: var(--color-primary-700); font-weight: 600; }
+.audio-source { border-top: 1px solid var(--line); padding-top: var(--space-3); margin-top: var(--space-3); display: grid; gap: var(--space-2); }
+.audio-label { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--color-text-secondary); font-size: var(--fs-sm); font-weight: 700; }
+.audio-pick { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: var(--space-4) var(--space-3); border: 1.5px dashed var(--color-primary-300); border-radius: var(--radius-lg); background: var(--color-primary-50); color: var(--color-primary-700); text-align: center; cursor: pointer; }
+.audio-pick strong { color: var(--color-primary-700); font-size: var(--fs-base); }
+.audio-pick:hover { border-color: var(--color-primary-500); }
+.audio-pick.disabled { opacity: .55; cursor: not-allowed; }
+.audio-picked { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-2); display: grid; gap: var(--space-2); }
+.audio-picked-name { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); overflow-wrap: anywhere; }
+.audio-picked video { width: 100%; max-height: 240px; border-radius: var(--radius-md); background: #000; }
+.audio-picked audio { margin: 0; }
+.audio-cut { border: 0; margin: 0; padding: 0; min-width: 0; }
+.audio-cut legend { display: flex; align-items: center; gap: 6px; padding: 0; margin-bottom: 6px; color: var(--color-text-secondary); font-size: var(--fs-sm); font-weight: 700; }
+.cut-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2); }
+.cut-field { display: grid; gap: 6px; }
+.cut-field input { width: 100%; text-align: center; font-variant-numeric: tabular-nums; }
+.cut-field button { min-height: 36px; padding: 6px 8px; font-size: var(--fs-xs); }
+.cut-note { margin: 6px 0 0; font-size: var(--fs-sm); }
+.audio-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.audio-actions .primary { flex: 1 1 12em; min-height: 46px; font-size: var(--fs-base); }
+.audio-from-link input[type=url] { width: 100%; }
+.audio-sites { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.audio-sites li { background: var(--color-primary-50); color: var(--color-primary-700); border-radius: var(--radius-full); padding: 2px 10px; font-size: var(--fs-xs); font-weight: 600; }
 .listen { margin-bottom: var(--space-4); }
 main.with-player { padding-bottom: 200px; }
 .mini-player {
@@ -399,3 +428,51 @@ main.with-player { padding-bottom: 200px; }
 .icon { display: block; flex: none; }
 button:has(> .icon) { display: inline-flex; align-items: center; justify-content: center; }
 button:has(> .icon:only-child) { min-width: 44px; padding-inline: 10px; }
+
+/* Merging nasheeds (owner, 2026-12-05). */
+.merge { max-width: 640px; }
+.merge h2 { margin-top: var(--space-4); }
+.merge-picked { list-style: none; margin: 0 0 var(--space-2); padding: 0; display: grid; gap: var(--space-2); }
+.merge-picked li { display: flex; align-items: center; gap: 6px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 6px 8px; }
+.merge-num { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--color-primary-50); color: var(--color-primary-700); font-weight: 700; font-size: var(--fs-sm); }
+.merge-title { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.merge-picked button { min-height: 38px; min-width: 38px; padding: 4px; }
+.merge-picked .merge-out { color: var(--color-danger-700); }
+.merge-add { position: relative; }
+.merge-add .icon { position: absolute; inset-inline-start: 12px; top: 50%; transform: translateY(-50%); color: var(--color-text-muted); pointer-events: none; }
+.merge-add input { width: 100%; padding-inline-start: 42px; min-height: 46px; border-radius: var(--radius-lg); }
+.merge-results { margin-top: var(--space-2); }
+.merge-results > li { padding: 0; }
+.merge-results button { width: 100%; justify-content: flex-start; border: 0; background: transparent; min-height: 44px; text-align: start; }
+.merge-results button:hover { background: var(--color-primary-50); filter: none; }
+.merge-name { margin-top: var(--space-4); }
+.merge-name input { width: 100%; font-size: var(--fs-base); }
+.merge-preview { margin-top: var(--space-3); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-3); }
+.merge-preview h2 { margin-top: 0; }
+.merge-part + .merge-part { border-top: 1px dashed var(--color-border-strong); margin-top: var(--space-2); padding-top: var(--space-2); }
+.merge-part-name { color: var(--color-primary-700); font-weight: 700; font-size: var(--fs-sm); margin-bottom: 4px; }
+.merge-line { text-align: center; margin: 0 0 2px; }
+.merge-go { width: 100%; min-height: 48px; font-size: var(--fs-base); margin-top: var(--space-3); }
+
+/* Creating nasheeds from a Word or PDF file (owner, 2026-12-05). */
+.import-pick { display: inline-flex; align-items: center; cursor: pointer; }
+.import-file { margin: var(--space-1) 0 0; word-break: break-all; }
+.import-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-4); }
+.import-head h2 { margin: 0; }
+.import-all { display: inline-flex; align-items: center; gap: 6px; }
+.import-list { list-style: none; margin: var(--space-3) 0; padding: 0; display: grid; gap: var(--space-2); }
+.import-item { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-2) var(--space-3); }
+.import-item.created { opacity: .75; }
+.import-item.refused { border-color: var(--color-danger-700); }
+.import-row { display: flex; align-items: center; gap: var(--space-2); }
+.import-row input[type="checkbox"] { width: 22px; height: 22px; flex: none; }
+.import-title { flex: 1; font-weight: 700; min-width: 0; }
+.import-count { flex: none; font-size: .9em; }
+.import-open { min-height: 36px; padding: 4px 12px; }
+.import-note { margin: var(--space-1) 0 0; font-size: .92em; }
+.import-note.ok { color: var(--primary); }
+.import-note.warn { color: var(--color-warning-700, #92400e); }
+.import-note mark { background: #fef3c7; border-radius: 4px; padding: 0 4px; margin-inline-start: 4px; }
+.import-body { margin-top: var(--space-2); display: grid; gap: var(--space-2); }
+.import-body label { display: grid; gap: 4px; }
+.import-go { width: 100%; }

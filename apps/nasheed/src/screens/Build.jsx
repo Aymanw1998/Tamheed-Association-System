@@ -5,7 +5,8 @@ import { toast } from "../ui/toast.jsx";
 import { byTitle, search, searchIndex } from "../arabic";
 import { buildNasheedPdf, sharePdf, printPdf, pdfFileName, HEADING_MAX } from "../pdf";
 import { readFont } from "../ui/fonts";
-import { CloseIcon, DownIcon, UpIcon } from "../ui/icons.jsx";
+import { CloseIcon, GripIcon } from "../ui/icons.jsx";
+import { placeAt, useDragOrder } from "../ui/useDragOrder";
 
 // Build a list for a performance or a rehearsal (owner, 2026-11-27): pick
 // nasheeds from the library, put them in order, type a heading if wanted, and
@@ -43,12 +44,12 @@ export default function Build() {
 
   // A copy of the nasheed as loaded: the PDF prints it even if it is deleted meanwhile.
   const add = (n) => { changed(); setPicked((list) => [...list, { key: nextKey++, title: n.title, lines: n.lines }]); };
-  const move = (index, by) => { changed(); setPicked((list) => {
-    const next = [...list];
-    const [item] = next.splice(index, 1);
-    next.splice(index + by, 0, item);
-    return next;
-  }); };
+  // The order is changed by dragging a row by its handle (owner, 2026-12-05).
+  const pickedList = useRef(null);
+  const { dragKey, handleProps } = useDragOrder(pickedList, (key, target) => {
+    changed();
+    setPicked((list) => placeAt(list, list.findIndex((item) => item.key === key), target));
+  });
   const remove = (key) => { changed(); setPicked((list) => list.filter((item) => item.key !== key)); };
 
   // Makes the file only (Codex, 2026-11-28): a phone opens the share sheet
@@ -102,12 +103,11 @@ export default function Build() {
             <input id="heading" maxLength={HEADING_MAX} placeholder="مثلًا: حفل الختام" value={heading} onChange={(e) => { changed(); setHeading(e.target.value); }} />
           </label>
           {picked.length === 0 && <p className="muted">لم تُضف أناشيد بعد.</p>}
-          <ol className="picked">
+          <ol ref={pickedList} className="picked">
             {picked.map((item, i) => (
-              <li key={item.key}>
+              <li key={item.key} data-key={item.key} className={dragKey === item.key ? "dragging" : undefined}>
+                <button type="button" className="drag-handle" aria-label={`اسحب لنقل «${item.title}»`} title="اسحب لتغيير الترتيب" {...handleProps(item.key, i)}><GripIcon /></button>
                 <span className="grow">{item.title}</span>
-                <button type="button" aria-label={`تحريك «${item.title}» للأعلى`} disabled={i === 0} onClick={() => move(i, -1)}><UpIcon /></button>
-                <button type="button" aria-label={`تحريك «${item.title}» للأسفل`} disabled={i === picked.length - 1} onClick={() => move(i, 1)}><DownIcon /></button>
                 <button type="button" aria-label={`إزالة «${item.title}» من القائمة`} onClick={() => remove(item.key)}><CloseIcon size={20} /></button>
               </li>
             ))}

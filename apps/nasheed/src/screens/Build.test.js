@@ -4,7 +4,7 @@ import Build from "./Build.jsx";
 import * as api from "../api";
 import * as pdf from "../pdf";
 import { act } from "react";
-import { mount, unmountAll, ok, flush, type, click, button, toastText } from "../testUtils";
+import { mount, unmountAll, ok, flush, type, click, button, toastText, dragRow } from "../testUtils";
 
 jest.mock("../api", () => ({ ...jest.requireActual("../api"), listPublic: jest.fn() }));
 jest.mock("../pdf", () => ({ ...jest.requireActual("../pdf"), buildNasheedPdf: jest.fn(), sharePdf: jest.fn(), printPdf: jest.fn() }));
@@ -23,7 +23,7 @@ const render = async () => { const c = await mount(<Build />); await flush(); re
 const picked = (c) => [...c.querySelectorAll(".picked li .grow")].map((el) => el.textContent);
 const addButton = (c, title) => c.querySelector(`[aria-label="إضافة «${title}» إلى القائمة"]`);
 
-test("pick from the library with search, move up/down, remove; the PDF button is disabled while the list is empty", async () => {
+test("pick from the library with search, drag to reorder, remove; the PDF button is disabled while the list is empty", async () => {
   const c = await render();
   expect(button(c, "إنشاء PDF").disabled).toBe(true);
   await type(c.querySelector("input[type=search]"), "بدر");
@@ -33,9 +33,11 @@ test("pick from the library with search, move up/down, remove; the PDF button is
   await click(addButton(c, "يا رسول الله"));
   await click(addButton(c, "أوقدت"));
   expect(picked(c)).toEqual(["بدر", "يا رسول الله", "أوقدت"]);
-  await click(c.querySelector('[aria-label="تحريك «أوقدت» للأعلى"]'));
+  expect(c.querySelector('[aria-label*="للأعلى"], [aria-label*="للأسفل"]')).toBeNull();
+  const list = c.querySelector(".picked");
+  await dragRow(list, c.querySelector('[aria-label="اسحب لنقل «أوقدت»"]'), 30);
   expect(picked(c)).toEqual(["بدر", "أوقدت", "يا رسول الله"]);
-  await click(c.querySelector('[aria-label="تحريك «بدر» للأسفل"]'));
+  await dragRow(list, c.querySelector('[aria-label="اسحب لنقل «بدر»"]'), 80);
   expect(picked(c)).toEqual(["أوقدت", "بدر", "يا رسول الله"]);
   await click(c.querySelector('[aria-label="إزالة «بدر» من القائمة"]'));
   expect(picked(c)).toEqual(["أوقدت", "يا رسول الله"]);

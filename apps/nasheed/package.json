@@ -11,8 +11,10 @@
     "prebuild": "node ../../scripts/syncShared.js"
   },
   "dependencies": {
+    "fflate": "0.8.3",
     "html2canvas": "1.4.1",
     "jspdf": "4.2.1",
+    "pdfjs-dist": "4.10.38",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "react-scripts": "5.0.1",

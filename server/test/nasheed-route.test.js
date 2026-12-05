@@ -18,8 +18,9 @@ const SOUND = Buffer.from(Array.from({ length: 1000 }, (_, i) => i % 251));
 const WITH_AUDIO = "c".repeat(24);
 const AUDIO_AT = "2026-12-03T10:00:00.000Z";
 
-async function setup({ keys = ALL_KEYS, driveDown = false, endless = null } = {}) {
+async function setup({ keys = ALL_KEYS, driveDown = false, endless = null, failUpload = false } = {}) {
   const calls = [];
+  const uploads = [];
   const audits = [];
   const fail = (status, code) => Object.assign(new Error(code), { status, code });
   const library = {
@@ -28,12 +29,17 @@ async function setup({ keys = ALL_KEYS, driveDown = false, endless = null } = {}
     async create(body) { calls.push("create"); return { ...NASHEED, title: body.title }; },
     async update(id, body) { calls.push("update"); return { ...NASHEED, title: body.title }; },
     async remove() { calls.push("remove"); return { trashId: "t1" }; },
-    async setAudio(id, file, req) {
-      calls.push(`setAudio:${id}:${file.name}:${file.buffer.length}:${file.updatedAt}:${req.actor.tz}`);
-      return { ...NASHEED, audio: { size: file.buffer.length, updatedAt: AUDIO_AT } };
+    async merge(body, req) { calls.push(`merge:${body.title}:${body.items.map((i) => i._id).join(",")}:${req.actor.tz}`); return { ...NASHEED, title: body.title }; },
+    // The upload reaches the service as a file on the server, read here.
+    async setAudioFromFile(id, file, req) {
+      const bytes = require("node:fs").readFileSync(file.path);
+      uploads.push(file.path);
+      calls.push(`setAudio:${id}:${file.name}:${bytes.length}:${file.updatedAt}:${file.from || ""}-${file.to || ""}:${req.actor.tz}`);
+      if (failUpload) throw fail(400, "BAD_FILE");
+      return { ...NASHEED, audio: { size: bytes.length, updatedAt: AUDIO_AT } };
     },
-    async setAudioFromYoutube(id, body, req) {
-      calls.push(`youtube:${id}:${body.url}:${body.updatedAt}:${req.actor.tz}`);
+    async setAudioFromLink(id, body, req) {
+      calls.push(`link:${id}:${body.url}:${body.updatedAt}:${body.from || ""}-${body.to || ""}:${req.actor.tz}`);
       return { ...NASHEED, audio: { size: 9, updatedAt: AUDIO_AT } };
     },
     async removeAudio(id, body) { calls.push(`removeAudio:${id}:${body.updatedAt}`); return { ...NASHEED, audio: null }; },
@@ -99,7 +105,7 @@ async function setup({ keys = ALL_KEYS, driveDown = false, endless = null } = {}
     request.on("error", reject);
     request.end(data);
   });
-  return { call, calls, audits, port, close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(r); }) };
+  return { call, calls, uploads, audits, port, close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(r); }) };
 }
 
 test("every route answers 404 on another host and without NASHEED_HOST", async () => {
@@ -347,7 +353,7 @@ test("uploading a recording needs nasheeds.edit and passes the file, name and ve
     const up = await w.call("PUT", `/${ID}/audio`, { session: true, ...form });
     assert.equal(up.status, 200);
     assert.deepEqual(up.body.nasheed.audio, { size: SOUND.length, updatedAt: AUDIO_AT });
-    assert.deepEqual(w.calls, [`setAudio:${ID}:a.mp3:${SOUND.length}:${NASHEED.updatedAt}:900000002`]);
+    assert.deepEqual(w.calls, [`setAudio:${ID}:a.mp3:${SOUND.length}:${NASHEED.updatedAt}:-:900000002`]);
     const missing = await w.call("PUT", `/${ID}/audio`, { session: true, ...multipart({ updatedAt: NASHEED.updatedAt }) });
     assert.equal(missing.status, 400);
     const gone = await w.call("DELETE", `/${ID}/audio`, { session: true, body: { updatedAt: NASHEED.updatedAt } });
@@ -357,17 +363,24 @@ test("uploading a recording needs nasheeds.edit and passes the file, name and ve
   } finally { await w.close(); }
 });
 
-test("a recording over the cap is refused with 413 and an Arabic message", async () => {
-  const saved = process.env.NASHEED_AUDIO_MAX_MB;
+// Any file, any size, with an optional cut (owner, 2026-12-05). The upload
+// is written to a temporary file, never held in memory, and always removed.
+test("any file of any size is accepted, with the cut, and its temporary file is removed after", async () => {
+  const fsx = require("node:fs");
   const w = await setup();
   try {
-    const { AUDIO_MAX_BYTES } = require("../services/nasheeds");
-    const big = Buffer.alloc(AUDIO_MAX_BYTES + 1, 1);
-    const r = await w.call("PUT", `/${ID}/audio`, { session: true, ...multipart({ updatedAt: NASHEED.updatedAt }, { name: "big.mp3", buffer: big }) });
-    assert.equal(r.status, 413);
-    assert.match(r.body.message, /[\u0600-\u06FF]/);
-    assert.deepEqual(w.calls, []);
-  } finally { await w.close(); process.env.NASHEED_AUDIO_MAX_MB = saved; }
+    const big = Buffer.alloc(45 * 1024 * 1024, 1);
+    const r = await w.call("PUT", `/${ID}/audio`, { session: true, ...multipart({ updatedAt: NASHEED.updatedAt, from: "11:40", to: "17:05" }, { name: "\u062D\u0641\u0644\u0629.mp4", buffer: big }) });
+    assert.equal(r.status, 200);
+    assert.deepEqual(w.calls, [`setAudio:${ID}:\u062D\u0641\u0644\u0629.mp4:${big.length}:${NASHEED.updatedAt}:11:40-17:05:900000002`]);
+    assert.equal(fsx.existsSync(w.uploads[0]), false);
+  } finally { await w.close(); }
+  const bad = await setup({ failUpload: true });
+  try {
+    const r = await bad.call("PUT", `/${ID}/audio`, { session: true, ...multipart({ updatedAt: NASHEED.updatedAt }, { name: "x.bin", buffer: SOUND }) });
+    assert.equal(r.status, 400);
+    assert.equal(fsx.existsSync(bad.uploads[0]), false);
+  } finally { await bad.close(); }
 });
 
 test("an Arabic file name reaches the service whole", async () => {
@@ -399,19 +412,46 @@ test("a listener who leaves mid-recording stops the download from Drive", async 
   } finally { await w.close(); }
 });
 
-test("a recording from a YouTube link needs nasheeds.edit and passes the link and version on", async () => {
-  const body = { url: "https://youtu.be/gcWzMyFBa7Y", updatedAt: NASHEED.updatedAt };
+test("a recording from a link needs nasheeds.edit and passes the link, the cut and the version on; the old YouTube path still works", async () => {
+  const body = { url: "https://www.facebook.com/watch?v=1", updatedAt: NASHEED.updatedAt, from: "0:30", to: "" };
   const only = await setup({ keys: ["nasheeds.create"] });
   try {
+    assert.equal((await only.call("PUT", `/${ID}/audio/link`, { session: true, body })).status, 403);
+    assert.equal((await only.call("PUT", `/${ID}/audio/link`, { body })).status, 401);
     assert.equal((await only.call("PUT", `/${ID}/audio/youtube`, { session: true, body })).status, 403);
-    assert.equal((await only.call("PUT", `/${ID}/audio/youtube`, { body })).status, 401);
     assert.deepEqual(only.calls, []);
   } finally { await only.close(); }
   const w = await setup();
   try {
-    const r = await w.call("PUT", `/${ID}/audio/youtube`, { session: true, body });
+    const r = await w.call("PUT", `/${ID}/audio/link`, { session: true, body });
     assert.equal(r.status, 200);
     assert.deepEqual(r.body.nasheed.audio, { size: 9, updatedAt: AUDIO_AT });
-    assert.deepEqual(w.calls, [`youtube:${ID}:${body.url}:${body.updatedAt}:900000002`]);
+    const old = await w.call("PUT", `/${ID}/audio/youtube`, { session: true, body: { url: "https://youtu.be/gcWzMyFBa7Y", updatedAt: NASHEED.updatedAt } });
+    assert.equal(old.status, 200);
+    assert.deepEqual(w.calls, [
+      `link:${ID}:${body.url}:${body.updatedAt}:0:30-:900000002`,
+      `link:${ID}:https://youtu.be/gcWzMyFBa7Y:${NASHEED.updatedAt}:-:900000002`,
+    ]);
+  } finally { await w.close(); }
+});
+
+// Merging nasheeds (owner, 2026-12-05): it changes content and deletes, so it
+// needs both nasheeds.edit and nasheeds.delete.
+test("merging needs both nasheeds.edit and nasheeds.delete and passes the title and the order on", async () => {
+  const body = { title: "طلع البدر", items: [{ _id: "c".repeat(24), updatedAt: "x" }, { _id: ID, updatedAt: "y" }] };
+  for (const keys of [["nasheeds.edit"], ["nasheeds.delete"]]) {
+    const only = await setup({ keys });
+    try {
+      assert.equal((await only.call("POST", "/merge", { session: true, body })).status, 403, keys.join());
+      assert.deepEqual(only.calls, []);
+    } finally { await only.close(); }
+  }
+  const w = await setup();
+  try {
+    assert.equal((await w.call("POST", "/merge", { body })).status, 401);
+    const r = await w.call("POST", "/merge", { session: true, body });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.nasheed.title, "طلع البدر");
+    assert.deepEqual(w.calls, [`merge:طلع البدر:${"c".repeat(24)},${ID}:900000002`]);
   } finally { await w.close(); }
 });

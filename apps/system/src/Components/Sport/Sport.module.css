@@ -53,6 +53,10 @@
 .statItem { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .statItem input { flex: 1 1 200px; min-width: 0; padding: 10px 12px; font-size: var(--fs-sm); }
 .statItem .error { flex-basis: 100%; }
+/* Dragging a stat by its handle (owner, 2026-12-05): the finger moves the row, not the page. */
+.dragHandle { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; padding: 0; border: 0; background: none; color: var(--color-text-secondary); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.dragging { position: relative; z-index: 2; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); border-radius: var(--radius-md); background: var(--color-surface); }
+.dragging .dragHandle { cursor: grabbing; }
 
 @media (max-width: 768px) {
   .page { padding: var(--space-3); }

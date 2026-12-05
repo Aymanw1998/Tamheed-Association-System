@@ -5,12 +5,12 @@ import Edit from "./Edit.jsx";
 import * as api from "../api";
 import { SessionProvider } from "../session.jsx";
 import { act } from "react";
-import { mount, unmountAll, ok, fail, flush, type, click, button, toastText } from "../testUtils";
+import { mount, unmountAll, ok, fail, flush, type, click, button, toastText, press } from "../testUtils";
 
 jest.mock("../api", () => ({
   ...jest.requireActual("../api"),
   getMe: jest.fn(), getPublic: jest.fn(), createNasheed: jest.fn(), updateNasheed: jest.fn(), deleteNasheed: jest.fn(), restoreNasheed: jest.fn(),
-  uploadAudio: jest.fn(), removeAudio: jest.fn(), audioFromYoutube: jest.fn(),
+  uploadAudio: jest.fn(), removeAudio: jest.fn(), audioFromLink: jest.fn(),
 }));
 
 const ID = "a".repeat(24);
@@ -45,14 +45,16 @@ test("a new nasheed starts with one verse row; «بيت», «سطر في الو�
   expect(rows(c)[2].textContent).toContain("***");
 });
 
-test("each row moves up or down or is removed", async () => {
+test("a row has no up/down buttons; its handle moves it with the arrow keys; ✕ removes it", async () => {
   const c = await render(ID);
   expect(kinds(c)).toEqual(["center", "verse", "break"]);
-  await click(rows(c)[1].querySelector('[aria-label="تحريك السطر 2 للأعلى"]'));
+  expect(c.querySelector('[aria-label*="للأعلى"], [aria-label*="للأسفل"]')).toBeNull();
+  await press(handle(c, 2), "ArrowUp");
   expect(kinds(c)).toEqual(["verse", "center", "break"]);
-  await click(rows(c)[0].querySelector('[aria-label="تحريك السطر 1 للأسفل"]'));
+  await press(handle(c, 1), "ArrowUp");
+  expect(kinds(c)).toEqual(["verse", "center", "break"]);
+  await press(handle(c, 1), "ArrowDown");
   expect(kinds(c)).toEqual(["center", "verse", "break"]);
-  expect(rows(c)[0].querySelector('[aria-label="تحريك السطر 1 للأعلى"]').disabled).toBe(true);
   await click(rows(c)[2].querySelector('[aria-label="حذف السطر 3"]'));
   expect(kinds(c)).toEqual(["center", "verse"]);
 });
@@ -101,10 +103,9 @@ test("a dragged row is saved in its new place", async () => {
   expect(api.updateNasheed.mock.calls[0][1].lines.map((l) => l.kind)).toEqual(["break", "center", "verse"]);
 });
 
-test("each row's handle is named for its line and the arrows stay", async () => {
+test("each row's handle is named for its line", async () => {
   const c = await render(ID);
   expect(rows(c).map((r) => r.querySelector(".drag-handle").getAttribute("aria-label"))).toEqual(["اسحب لنقل السطر 1", "اسحب لنقل السطر 2", "اسحب لنقل السطر 3"]);
-  expect(c.querySelector('[aria-label="تحريك السطر 2 للأعلى"]')).not.toBeNull();
 });
 
 test("editing loads the stored lines into rows in order", async () => {
@@ -261,48 +262,109 @@ test("a new nasheed's draft is not shown on an edit, and nothing is kept before 
   expect(c.querySelector("#title").value).toBe("أوقدت");
 });
 
-// ---- «التسجيل الصوتي» (owner, 2026-12-03): one MP3 per nasheed ----
+// ---- «التسجيل الصوتي» (owner, 2026-12-03): one recording per nasheed ----
+// Since 2026-12-05: any audio or video file or a link of a known site, turned
+// into MP3 on the server, optionally cut; a chosen file is seen and heard
+// on the page before it is sent.
 const WITH_AUDIO = { ...STORED, audio: { size: 3 * 1024 * 1024, updatedAt: STORED.updatedAt } };
+const fileBox = (c) => c.querySelector(".audio-from-file");
+const linkBox = (c) => c.querySelector(".audio-from-link");
 const chooseFile = async (c, file) => {
   const input = c.querySelector("input[type=file]");
   Object.defineProperty(input, "files", { value: [file], configurable: true });
   await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
   await flush();
 };
+const cutField = (box, which) => box.querySelector(`input[aria-label="${which === "from" ? "بداية المقطع" : "نهاية المقطع"}"]`);
+const VIDEO = () => new File(["....ftypisom"], "حفلة المولد.mp4", { type: "video/mp4" });
 
-test("«التسجيل الصوتي» shows on an edit, not on a new nasheed", async () => {
+test("«التسجيل الصوتي» shows on an edit, not on a new nasheed, and takes any audio or video file", async () => {
   let c = await render();
   expect(c.textContent).not.toContain("التسجيل الصوتي");
   await unmountAll();
   c = await render(ID);
   expect(c.textContent).toContain("التسجيل الصوتي");
   expect(c.textContent).toContain("لا يوجد تسجيل");
-  expect(c.querySelector("input[type=file]").getAttribute("accept")).toBe("audio/mpeg,.mp3");
+  expect(c.querySelector("input[type=file]").getAttribute("accept")).toBe("audio/*,video/*");
+  expect(fileBox(c).textContent).toContain("رفع ملف صوت أو فيديو");
 });
 
-test("choosing a file uploads it with the nasheed's version, shows the size, and the next save uses the new version", async () => {
-  const NEW_AT = "2026-12-03T12:00:00.000Z";
+test("a chosen file is shown and played on the page first, and sent only with «تحويل وحفظ»", async () => {
+  const NEW_AT = "2026-12-05T12:00:00.000Z";
   api.uploadAudio.mockImplementation(async (id, file, at, onProgress) => {
     onProgress(0.5);
     return { status: 200, ok: true, data: { ok: true, nasheed: { ...STORED, updatedAt: NEW_AT, audio: { size: 2 * 1024 * 1024, updatedAt: NEW_AT } } } };
   });
   api.updateNasheed.mockImplementation(() => ok({ nasheed: STORED }));
   const c = await render(ID);
-  const file = new File(["ID3"], "a.mp3", { type: "audio/mpeg" });
+  const file = VIDEO();
   await chooseFile(c, file);
-  expect(api.uploadAudio).toHaveBeenCalledWith(ID, file, STORED.updatedAt, expect.any(Function));
+  expect(api.uploadAudio).not.toHaveBeenCalled();
+  expect(fileBox(c).textContent).toContain("حفلة المولد.mp4");
+  expect(fileBox(c).querySelector("video")).not.toBeNull();
+  await click(button(c, "تحويل وحفظ"));
+  await flush();
+  expect(api.uploadAudio).toHaveBeenCalledWith(ID, file, STORED.updatedAt, expect.any(Function), { from: "", to: "" });
   expect(c.textContent).toContain("2.0 ميغابايت");
-  expect(c.querySelector(".audio-field audio").getAttribute("src")).toBe(`/api/nasheed/public/${ID}/audio?v=${Date.parse(NEW_AT)}`);
+  expect(c.querySelector(".audio-current audio").getAttribute("src")).toBe(`/api/nasheed/public/${ID}/audio?v=${Date.parse(NEW_AT)}`);
+  expect(fileBox(c).querySelector("video")).toBeNull();
   await save(c);
   expect(api.updateNasheed.mock.calls[0][1].updatedAt).toBe(NEW_AT);
 });
 
-test("a refused upload (409) shows the message and keeps the old recording", async () => {
-  api.getPublic.mockImplementation(() => ok({ nasheed: WITH_AUDIO }));
-  api.uploadAudio.mockImplementation(() => fail(409, { code: "STALE", message: "تغيّرت الأنشودة في هذه الأثناء. أعد التحميل." }));
+test("an audio file plays in an audio player; «إلغاء» puts the file back without sending it", async () => {
   const c = await render(ID);
-  await chooseFile(c, new File(["ID3"], "b.mp3", { type: "audio/mpeg" }));
-  expect(c.querySelector(".audio-field [role=alert]").textContent).toBe("تغيّرت الأنشودة في هذه الأثناء. أعد التحميل.");
+  await chooseFile(c, new File(["ID3"], "a.mp3", { type: "audio/mpeg" }));
+  expect(fileBox(c).querySelector("audio")).not.toBeNull();
+  await click(button(c, "إلغاء"));
+  expect(fileBox(c).querySelector("audio")).toBeNull();
+  expect(fileBox(c).textContent).toContain("رفع ملف صوت أو فيديو");
+  expect(api.uploadAudio).not.toHaveBeenCalled();
+});
+
+test("cutting a file: times typed or taken from where it is playing, its length shown, sent with the file", async () => {
+  api.uploadAudio.mockImplementation(() => ok({ nasheed: WITH_AUDIO }));
+  const c = await render(ID);
+  await chooseFile(c, VIDEO());
+  const media = fileBox(c).querySelector("video");
+  Object.defineProperty(media, "currentTime", { value: 700.6, configurable: true, writable: true });
+  await click(button(c, "البداية من هنا"));
+  expect(cutField(fileBox(c), "from").value).toBe("11:40");
+  await type(cutField(fileBox(c), "to"), "17:05");
+  expect(fileBox(c).textContent).toContain("المدة 5:25");
+  await click(button(c, "تحويل وحفظ"));
+  await flush();
+  expect(api.uploadAudio.mock.calls[0][4]).toEqual({ from: "11:40", to: "17:05" });
+});
+
+test("a wrong cut says so and sends nothing", async () => {
+  const c = await render(ID);
+  await chooseFile(c, VIDEO());
+  await type(cutField(fileBox(c), "from"), "2:00");
+  await type(cutField(fileBox(c), "to"), "1:00");
+  expect(fileBox(c).textContent).toContain("«إلى» يجب أن يكون بعد «من»");
+  await type(cutField(fileBox(c), "to"), "1:7x");
+  expect(fileBox(c).textContent).toContain("اكتب الوقت هكذا: 1:30 أو 1:02:03");
+  await click(button(c, "تحويل وحفظ"));
+  expect(api.uploadAudio).not.toHaveBeenCalled();
+});
+
+test("while it uploads and converts the screen says so; a refusal shows the message and keeps the file and the old recording", async () => {
+  api.getPublic.mockImplementation(() => ok({ nasheed: WITH_AUDIO }));
+  let finish;
+  let progress;
+  api.uploadAudio.mockImplementation((id, file, at, onProgress) => { progress = onProgress; return new Promise((r) => { finish = r; }); });
+  const c = await render(ID);
+  await chooseFile(c, VIDEO());
+  await click(button(c, "تحويل وحفظ"));
+  await act(async () => { progress(0.4); });
+  expect(c.querySelector(".audio-field [role=status]").textContent).toBe("جارٍ الرفع… 40%");
+  await act(async () => { progress(1); });
+  expect(c.querySelector(".audio-field [role=status]").textContent).toBe("جارٍ التحويل… قد يستغرق بضع دقائق");
+  await act(async () => { finish({ status: 400, ok: false, data: { ok: false, code: "NO_SOUND", message: "لا يوجد صوت في هذا الملف." } }); });
+  await flush();
+  expect(c.querySelector(".audio-field [role=alert]").textContent).toBe("لا يوجد صوت في هذا الملف.");
+  expect(fileBox(c).textContent).toContain("حفلة المولد.mp4");
   expect(c.textContent).toContain("3.0 ميغابايت");
 });
 
@@ -322,35 +384,54 @@ test("«حذف التسجيل» asks first, then removes it with the nasheed's v
   confirm.mockRestore();
 });
 
-// ---- A recording from a YouTube link (owner, 2026-12-04) ----
-const LINK = "https://youtu.be/gcWzMyFBa7Y";
-const linkInput = (c) => c.querySelector('.audio-field input[aria-label="رابط YouTube"]');
+// ---- A recording from a link (YouTube 2026-12-04, the other sites 2026-12-05) ----
+const LINK = "https://www.facebook.com/watch?v=123";
+const linkInput = (c) => linkBox(c).querySelector('input[aria-label="رابط فيديو"]');
 
-test("a YouTube link is converted with the nasheed's version: a status while it runs, then the recording", async () => {
-  const NEW_AT = "2026-12-04T12:00:00.000Z";
-  let finish;
-  api.audioFromYoutube.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+test("the link box names the sites it takes", async () => {
   const c = await render(ID);
-  expect(button(c, "تحويل من YouTube").disabled).toBe(true);
+  for (const site of ["YouTube", "فيسبوك", "إنستغرام", "تيك توك", "SoundCloud", "X", "Vimeo"]) expect(linkBox(c).textContent).toContain(site);
+});
+
+test("a link is converted with the nasheed's version and the cut: a status while it runs, then the recording", async () => {
+  const NEW_AT = "2026-12-05T12:00:00.000Z";
+  let finish;
+  api.audioFromLink.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+  const c = await render(ID);
+  expect(button(c, "تحويل إلى MP3").disabled).toBe(true);
   await type(linkInput(c), LINK);
-  await click(button(c, "تحويل من YouTube"));
-  expect(api.audioFromYoutube).toHaveBeenCalledWith(ID, LINK, STORED.updatedAt);
-  expect(c.querySelector(".audio-field [role=status]").textContent).toBe("جارٍ التحويل… قد يستغرق دقيقة");
-  expect(button(c, "تحويل من YouTube").disabled).toBe(true);
+  await type(cutField(linkBox(c), "from"), "0:30");
+  await click(button(c, "تحويل إلى MP3"));
+  expect(api.audioFromLink).toHaveBeenCalledWith(ID, LINK, STORED.updatedAt, { from: "0:30", to: "" });
+  expect(c.querySelector(".audio-field [role=status]").textContent).toBe("جارٍ التنزيل والتحويل… قد يستغرق بضع دقائق");
+  expect(button(c, "تحويل إلى MP3").disabled).toBe(true);
   await act(async () => { finish({ status: 200, ok: true, data: { ok: true, nasheed: { ...STORED, updatedAt: NEW_AT, audio: { size: 4 * 1024 * 1024, updatedAt: NEW_AT } } } }); });
   await flush();
   expect(c.textContent).toContain("4.0 ميغابايت");
   expect(linkInput(c).value).toBe("");
+  expect(cutField(linkBox(c), "from").value).toBe("");
   expect(c.querySelector(".audio-field [role=status]")).toBeNull();
 });
 
-test("a refused YouTube link shows the server's message and keeps the link", async () => {
-  api.audioFromYoutube.mockImplementation(() => fail(503, { code: "YOUTUBE_BLOCKED", message: "رفض YouTube التنزيل من الخادم الآن." }));
+test("a refused link shows the server's message and keeps the link", async () => {
+  api.audioFromLink.mockImplementation(() => fail(503, { code: "SITE_BLOCKED", message: "رفض الموقع التنزيل من الخادم الآن." }));
   const c = await render(ID);
   await type(linkInput(c), LINK);
-  await click(button(c, "تحويل من YouTube"));
+  await click(button(c, "تحويل إلى MP3"));
   await flush();
-  expect(c.querySelector(".audio-field [role=alert]").textContent).toBe("رفض YouTube التنزيل من الخادم الآن.");
+  expect(c.querySelector(".audio-field [role=alert]").textContent).toBe("رفض الموقع التنزيل من الخادم الآن.");
   expect(linkInput(c).value).toBe(LINK);
   expect(c.textContent).toContain("لا يوجد تسجيل");
+});
+
+// ---- «دمج مع أناشيد أخرى» (owner, 2026-12-05) ----
+test("an edit offers «دمج مع أناشيد أخرى» to whoever may also delete, opening the merge with this nasheed", async () => {
+  api.getMe.mockImplementation(() => ok({ user: { name: "منشد", permissions: ["nasheeds.edit", "nasheeds.delete"] } }));
+  let c = await render(ID);
+  const link = [...c.querySelectorAll("a")].find((a) => a.textContent === "دمج مع أناشيد أخرى");
+  expect(link.getAttribute("href")).toBe(`/merge?first=${ID}`);
+  await unmountAll();
+  api.getMe.mockImplementation(() => ok({ user: { name: "منشد", permissions: ["nasheeds.edit"] } }));
+  c = await render(ID);
+  expect(c.textContent).not.toContain("دمج مع أناشيد أخرى");
 });

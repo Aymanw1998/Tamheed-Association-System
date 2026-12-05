@@ -6,7 +6,7 @@ import AddToList from "../ui/AddToList.jsx";
 import * as api from "../api";
 import { PlayerProvider } from "../player/PlayerProvider.jsx";
 import { createList, addItem, readLists } from "../playlists/store";
-import { mount, unmountAll, ok, fail, flush, click, button, type, byText, toastText } from "../testUtils";
+import { mount, unmountAll, ok, fail, flush, click, button, type, byText, toastText, dragRow } from "../testUtils";
 import * as offline from "../offline/store";
 
 jest.mock("../api", () => ({ ...jest.requireActual("../api"), listPublic: jest.fn() }));
@@ -58,12 +58,13 @@ test("a list plays from the tapped nasheed and only those with a recording", asy
   expect(c.querySelector("audio").getAttribute("src")).toContain(A._id);
 });
 
-test("up / down reorder and ✕ removes, also a nasheed that is gone", async () => {
+test("a row is dragged to a new place and ✕ removes, also a nasheed that is gone", async () => {
   const list = createList("ق");
   [A, C].forEach((n) => addItem(list.id, n._id));
   addItem(list.id, GONE);
   const c = await render(list.id);
-  await click(c.querySelector("[aria-label='تحريك سلام للأعلى']"));
+  expect(c.querySelector("[aria-label*='للأعلى']")).toBeNull();
+  await dragRow(c.querySelector(".list-items"), c.querySelector("[aria-label='اسحب لنقل سلام']"), 5);
   expect(titles(c)).toEqual(["سلام", "أوقدت", "غير متوفرة"]);
   await click(c.querySelector("[aria-label='إزالة غير متوفرة']"));
   expect(readLists()[0].items).toEqual([C._id, A._id]);

@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
 import { Link, navigate } from "../router.jsx";
+import { can, useSession } from "../session.jsx";
 import { confirmDelete, deleteWithUndo } from "../ui/deleteNasheed";
 import { saveDraft, loadDraft, clearDraft } from "../ui/draft";
 import AudioField from "../ui/AudioField.jsx";
-import { CloseIcon, DownIcon, GripIcon, UpIcon } from "../ui/icons.jsx";
+import { CloseIcon, GripIcon } from "../ui/icons.jsx";
+import { placeAt, useDragOrder } from "../ui/useDragOrder";
 
 // Adding or editing a nasheed (owner, 2026-11-27): the title, then one row
 // per line. A verse row has two fields (صدر on the right, عجز on the left), a
 // centered row one field, a break row shows ***. Rows are added at the end,
-// moved up or down (the arrows, or dragged by the handle ⠿ with a mouse or a
-// finger, owner 2026-12-04), or removed. Tashkeel is kept as typed. Empty rows are
+// dragged by the handle ⠿ with a mouse or a finger (owner 2026-12-04; the
+// up/down buttons gone, 2026-12-05), or removed. Tashkeel is kept as typed. Empty rows are
 // dropped on save; the server checks the same rules again.
 const LIMITS = { title: 120, text: 200, lines: 300 };
 
@@ -54,6 +56,7 @@ function check(title, rows) {
 
 export default function Edit({ id }) {
   const editing = Boolean(id);
+  const { user } = useSession();
   const [loaded, setLoaded] = useState(!editing);
   // A new nasheed opens on its draft, if one is kept (owner, 2026-12-03).
   const [initial] = useState(() => (editing ? null : loadDraft(null)));
@@ -69,9 +72,6 @@ export default function Edit({ id }) {
   const [touched, setTouched] = useState(false);
   const form = useRef(null);
   const list = useRef(null);
-  // The row being dragged, and the screen scrolling while it is held near an edge.
-  const [dragKey, setDragKey] = useState(null);
-  const drag = useRef({ y: 0, timer: null });
 
   useEffect(() => {
     if (!editing) return undefined;
@@ -125,62 +125,10 @@ export default function Edit({ id }) {
   const edit = (fn) => (...args) => { setTouched(true); fn(...args); };
 
   const setRow = (key, patch) => setRows((list) => list.map((row) => (row.key === key ? { ...row, ...patch } : row)));
-  const move = (index, by) => setRows((list) => {
-    const next = [...list];
-    const [row] = next.splice(index, 1);
-    next.splice(index + by, 0, row);
-    return next;
-  });
-  // The dragged row goes where the pointer is: after every other row whose middle is above it.
-  const dragTo = (key, y) => {
-    const items = [...(list.current?.children || [])];
-    const target = items.filter((li) => Number(li.dataset.key) !== key && li.getBoundingClientRect().top + li.getBoundingClientRect().height / 2 < y).length;
-    setRows((current) => {
-      const from = current.findIndex((row) => row.key === key);
-      if (from < 0 || from === target) return current;
-      const next = [...current];
-      const [row] = next.splice(from, 1);
-      next.splice(target, 0, row);
-      return next;
-    });
-  };
-  const stopScroll = () => { clearInterval(drag.current.timer); drag.current.timer = null; };
-  const startDrag = (key) => (event) => {
-    event.preventDefault();
+  const { dragKey, handleProps } = useDragOrder(list, (key, target) => {
     setTouched(true);
-    setDragKey(key);
-  };
-  // The pointer is followed on the whole window, not on the handle: moving the
-  // row in the page takes the pointer away from its handle (seen in Chrome).
-  useEffect(() => {
-    if (dragKey === null) return undefined;
-    const move = (event) => {
-      const y = event.clientY;
-      drag.current.y = y;
-      dragTo(dragKey, y);
-      // Held near the top or bottom of the screen: scroll, and keep the row under the finger.
-      const edge = 60;
-      const step = y < edge ? -12 : y > window.innerHeight - edge ? 12 : 0;
-      stopScroll();
-      if (step) {
-        drag.current.timer = setInterval(() => {
-          const page = document.scrollingElement || document.documentElement;
-          page.scrollTop += step;
-          dragTo(dragKey, drag.current.y);
-        }, 16);
-      }
-    };
-    const end = () => { stopScroll(); setDragKey(null); };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", end);
-    window.addEventListener("pointercancel", end);
-    return () => {
-      stopScroll();
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", end);
-      window.removeEventListener("pointercancel", end);
-    };
-  }, [dragKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    setRows((current) => placeAt(current, current.findIndex((row) => row.key === key), target));
+  });
 
   const removeRow = (key) => setRows((list) => list.filter((row) => row.key !== key));
   const add = (kind) => setRows((list) => (list.length >= LIMITS.lines ? list : [...list, blank(kind)]));
@@ -247,9 +195,7 @@ export default function Edit({ id }) {
                   {row.kind === "break" && <span aria-label={`فاصل ${n}`}>***</span>}
                 </div>
                 <div className="line-tools">
-                  <button type="button" className="drag-handle" aria-label={`اسحب لنقل السطر ${n}`} title="اسحب لنقل السطر" onPointerDown={startDrag(row.key)}><GripIcon /></button>
-                  <button type="button" aria-label={`تحريك السطر ${n} للأعلى`} disabled={i === 0} onClick={() => edit(move)(i, -1)}><UpIcon /></button>
-                  <button type="button" aria-label={`تحريك السطر ${n} للأسفل`} disabled={i === rows.length - 1} onClick={() => edit(move)(i, 1)}><DownIcon /></button>
+                  <button type="button" className="drag-handle" aria-label={`اسحب لنقل السطر ${n}`} title="اسحب لنقل السطر" {...handleProps(row.key, i)}><GripIcon /></button>
                   <button type="button" aria-label={`حذف السطر ${n}`} onClick={() => edit(removeRow)(row.key)}><CloseIcon size={20} /></button>
                 </div>
               </li>
@@ -265,6 +211,8 @@ export default function Edit({ id }) {
         <div className="row">
           <button type="submit" className="primary" disabled={busy}>{busy ? "جارٍ الحفظ…" : "حفظ"}</button>
           {editing && <button type="button" className="danger" onClick={remove}>حذف الأنشودة</button>}
+          {/* Merging (owner, 2026-12-05) also deletes, so only with nasheeds.delete. */}
+          {editing && can(user, "nasheeds.delete") && <Link to={`/merge?first=${id}`} className="button">دمج مع أناشيد أخرى</Link>}
         </div>
       </form>
       {editing && <AudioField id={id} audio={audio} updatedAt={updatedAt} onSaved={audioSaved} />}

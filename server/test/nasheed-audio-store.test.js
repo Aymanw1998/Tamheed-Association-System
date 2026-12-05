@@ -27,7 +27,16 @@ test("upload sends a private MP3 into the folder and answers the file id", async
   const buffer = Buffer.from("ID3abc");
   const out = await createAudioStore({ drive, folder: "Tamheed-Anasheed/audio" }).upload({ buffer, name: "x.mp3", mimeType: "audio/mpeg" });
   assert.deepEqual(out, { fileId: "drive-file-1" });
-  assert.deepEqual(drive.calls[0], ["upload", { buffer, name: "x.mp3", mimeType: "audio/mpeg", folderPath: "Tamheed-Anasheed/audio" }]);
+  assert.deepEqual(drive.calls[0], ["upload", { buffer, body: undefined, name: "x.mp3", mimeType: "audio/mpeg", folderPath: "Tamheed-Anasheed/audio" }]);
+});
+
+test("upload passes a stream on as it is, for a recording of any size (owner, 2026-12-05)", async () => {
+  const drive = fakeDrive();
+  const { Readable } = require("node:stream");
+  const body = Readable.from([Buffer.from("ID3")]);
+  await createAudioStore({ drive, folder: "F" }).upload({ body, name: "x.mp3", mimeType: "audio/mpeg" });
+  assert.equal(drive.calls[0][1].body, body);
+  assert.equal(drive.calls[0][1].buffer, undefined);
 });
 
 test("remove deletes by id", async () => {

@@ -52,6 +52,8 @@ export const getMe = () => call("/me");
 // nasheeds.create / .edit / .delete (each write its own key)
 export const createNasheed = (body) => send("POST", "/", body);
 export const updateNasheed = (id, body) => send("PUT", `/${enc(id)}`, body);
+// Two or more nasheeds into one new one (owner, 2026-12-05): { title, items: [{ _id, updatedAt }] }.
+export const mergeNasheeds = (body) => send("POST", "/merge", body);
 export const deleteNasheed = (id) => call(`/${enc(id)}`, { method: "DELETE" });
 export const restoreNasheed = (trashId) => send("POST", `/restore/${enc(trashId)}`);
 
@@ -66,8 +68,9 @@ export const purgeFromTrash = (id) => call(`/trash/${enc(id)}`, { method: "DELET
 export const audioUrl = (id, updatedAt) => `${BASE}/public/${enc(id)}/audio?v=${new Date(updatedAt).getTime()}`;
 
 // nasheeds.edit: attach or replace (progress 0..1 while it uploads) and remove.
-// Answers like call(): { status, ok, data }.
-export function uploadAudio(id, file, updatedAt, onProgress = () => {}) {
+// Any audio or video file, optionally cut (owner, 2026-12-05): the server
+// turns it into MP3. Answers like call(): { status, ok, data }.
+export function uploadAudio(id, file, updatedAt, onProgress = () => {}, cut = {}) {
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", `${BASE}/${enc(id)}/audio`);
@@ -82,10 +85,13 @@ export function uploadAudio(id, file, updatedAt, onProgress = () => {}) {
     xhr.onerror = () => resolve({ status: 0, ok: false, data: { ok: false, code: "NETWORK" } });
     const form = new FormData();
     form.append("updatedAt", updatedAt || "");
+    form.append("from", cut.from || "");
+    form.append("to", cut.to || "");
     form.append("audio", file, file.name);
     xhr.send(form);
   });
 }
-// Or the sound of one YouTube video, converted on the server (owner, 2026-12-04).
-export const audioFromYoutube = (id, url, updatedAt) => send("PUT", `/${enc(id)}/audio/youtube`, { url, updatedAt });
+// Or the sound of one video from a link (YouTube 2026-12-04, other sites
+// 2026-12-05), optionally cut, converted on the server.
+export const audioFromLink = (id, url, updatedAt, cut = {}) => send("PUT", `/${enc(id)}/audio/link`, { url, updatedAt, from: cut.from || "", to: cut.to || "" });
 export const removeAudio = (id, updatedAt) => call(`/${enc(id)}/audio`, { method: "DELETE", body: { updatedAt } });

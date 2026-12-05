@@ -48,6 +48,7 @@ export default function Library() {
         {user && (
           <div className="row">
             {can(user, "nasheeds.create") && <Link to="/new" className="button primary">إضافة أنشودة</Link>}
+            {can(user, "nasheeds.create") && <Link to="/import" className="button">استيراد من ملف</Link>}
             <Link to="/build" className="button">بناء قائمة</Link>
             {can(user, "nasheeds.delete") && <Link to="/trash" className="button">سلة المحذوفات</Link>}
           </div>

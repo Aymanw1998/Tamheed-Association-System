@@ -10,8 +10,9 @@ function createAudioStore({ drive, folder }) {
         return false;
       }
     },
-    async upload({ buffer, name, mimeType }) {
-      const { id } = await drive.uploadPrivateFile({ buffer, name, mimeType, folderPath: folder });
+    // A buffer, or a stream (body) for a recording of any size (owner, 2026-12-05).
+    async upload({ buffer, body, name, mimeType }) {
+      const { id } = await drive.uploadPrivateFile({ buffer, body, name, mimeType, folderPath: folder });
       return { fileId: id };
     },
     async remove(fileId) {
