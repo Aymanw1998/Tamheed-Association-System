@@ -20,7 +20,7 @@ swipe away, the search reachable from every page, and a word typed without
 ## Design
 
 - **Search** (`apps/nasheed/src/arabic.js`, one function for every screen):
-  as before (no tashkeel, one alif, ى→ي, ة→ه, words in any order), plus
+  as before (no tashkeel, one alif, ى→ي, ة→ه, words in any order — changed 2026-12-05: two words or more match only that sentence as written), plus
   ؤ/ئ→ء, «ال» at the start of a word ignored, and a word of 4 letters or more
   may differ by one letter (insert, delete or change) from a word of the
   nasheed. Exact matches come first, then the loose ones, each A–Z. The

@@ -7,9 +7,9 @@ const LIST = [
   { _id: "2", title: "الأقصى", lines: [{ kind: "center", text: "مدينة السلام" }] },
 ];
 
-test("search answers like matches, ignoring tashkeel and alif forms, words in any order", () => {
+test("search answers like matches, ignoring tashkeel and alif forms", () => {
   const index = searchIndex(LIST);
-  for (const q of ["", "اوقدت", "قدس", "صبرا يا", "السلام مدينه", "لا شيء"]) {
+  for (const q of ["", "اوقدت", "قدس", "قدس صبرا", "مدينه السلام", "لا شيء"]) {
     expect(search(index, q).map((n) => n._id)).toEqual(LIST.filter((n) => matches(n, q)).map((n) => n._id));
   }
   expect(search(index, "قدس").map((n) => n._id)).toEqual(["1"]);
@@ -52,9 +52,25 @@ test("exact matches come before loose ones", () => {
   expect(ids("بدير")).toEqual(["c", "a"]);
 });
 
-test("every word must match, exactly or loosely", () => {
-  expect(ids("بدير علينا")).toEqual(["a"]);
-  expect(ids("بدير مسؤول")).toEqual([]);
+// A sentence is not forgiving (owner, 2026-12-05): two words or more find only
+// that sentence as written, its words together and in its order, every word
+// exact, «ال» included; only tashkeel and letter forms are folded.
+test("a sentence finds only the same sentence", () => {
+  expect(ids("طلع البدر")).toEqual(["a"]);
+  expect(ids("طلع البدر علينا وجب")).toEqual(["a"]);    // on into the first line
+  expect(ids("وجب الشكر علينا ما دعا")).toEqual(["a"]); // across the halves of a verse
+  expect(ids("طلع البد")).toEqual(["a"]);               // while still typing the last word
+  expect(ids("مسءول القوم")).toEqual(["b"]);
+  expect(ids("البدر طلع")).toEqual([]);   // another order
+  expect(ids("طلع علينا")).toEqual([]);   // not together
+  expect(ids("طلع بدر")).toEqual([]);     // «ال» dropped
+  expect(ids("طلع البدير")).toEqual([]);  // one letter off
+  expect(ids("بدير علينا")).toEqual([]);
+});
+
+test("matchLine with a sentence gives the line that has it", () => {
+  expect(matchLine(MORE[0], "الشكر علينا")).toBe("وجب الشكر علينا … ما دعا لله داع");
+  expect(matchLine(MORE[0], "طلع البدر")).toBe("");
 });
 
 test("a search over other texts: searchIndex takes what to read", () => {

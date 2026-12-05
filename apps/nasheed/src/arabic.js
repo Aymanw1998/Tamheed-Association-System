@@ -36,7 +36,8 @@ function oneApart(a, b) {
 
 const entryFor = (item, text) => {
   const normal = normalizeArabic(text);
-  return { item, text: normal, words: [...new Set(wordsOf(normal).map(withoutAl))] };
+  const all = wordsOf(normal);
+  return { item, text: normal, phrase: ` ${all.join(" ")} `, words: [...new Set(all.map(withoutAl))] };
 };
 
 // 2: the word is in the text (with or without «ال»); 1: one letter off; 0: no.
@@ -46,8 +47,16 @@ function wordMatch(entry, word) {
   if (bare.length >= LOOSE_FROM && entry.words.some((w) => oneApart(bare, w))) return 1;
   return 0;
 }
-// 2 when every word is exact, 1 when every word matches but some loosely, 0 otherwise.
+// A sentence is not forgiving (owner, 2026-12-05): two words or more match
+// only that sentence as written, its words together and in its order, «ال»
+// and every letter kept (tashkeel and letter forms are folded as everywhere).
+// The first and last words may be part of a word, so it finds while typing.
+const hasSentence = (entry, words) => entry.phrase.includes(words.join(" "));
+
+// One word: 2 exact, 1 one letter off, 0 no. A sentence: 2 when the text has
+// it, 0 otherwise.
 function score(entry, words) {
+  if (words.length > 1) return hasSentence(entry, words) ? 2 : 0;
   let worst = 2;
   for (const word of words) {
     worst = Math.min(worst, wordMatch(entry, word));
@@ -75,18 +84,18 @@ export function search(index, query) {
   return [...exact, ...loose];
 }
 
-// Words match in any order; spaces in between are loose.
+// One word loosely, a sentence only as written.
 export const matches = (nasheed, query) => search(searchIndex([nasheed]), query).length > 0;
 
 // Shown under a search result whose title does not match: the first line that
-// has one of the words ("" when the title matches).
+// has the word or the sentence ("" when the title matches).
 const lineText = (line) => (line.kind === "verse" ? [line.sadr, line.ajuz].filter(Boolean).join(" … ") : line.text || "");
 export function matchLine(nasheed, query) {
   const words = queryWords(query);
   if (!words.length || score(entryFor(null, nasheed?.title || ""), words)) return "";
   for (const line of nasheed?.lines || []) {
     const text = lineText(line);
-    if (text && words.some((w) => wordMatch(entryFor(null, text), w))) return text;
+    if (text && score(entryFor(null, text), words)) return text;
   }
   return "";
 }
