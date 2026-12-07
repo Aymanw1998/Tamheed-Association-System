@@ -38,7 +38,7 @@ downloaded to the phone beforehand.
   (not asked for; ask before adding).
 - Recording or editing audio on the site.
 - Audio formats other than MP3 (MP3 plays everywhere).
-- Changes to the staff-only «بناء قائمة» PDF list, which stays as it is.
+- Changes to the staff-only «بناء قائمة» PDF list, which stays as it is (since 2026-12-06 «قوائم المناسبات»: see `2026-12-06-nasheed-occasion-lists-design.md`).
 
 ## Anti-goals (a failure even if it works)
 

@@ -1,20 +1,22 @@
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import NasheedLines, { fitLines } from "./ui/NasheedLines.jsx";
+import logo from "./logo.png";
 
 // The list's PDF (owner, 2026-11-27), built in the browser: A4, right to
-// left. The heading first (printed, not stored), then each nasheed with its
-// number, title and lines, laid out like the read page. Arabic is drawn by
+// left. For an occasion list (owner, 2026-12-06) a cover and «فهرس الأناشيد»
+// first; then each nasheed on its own page, its title (no number) and lines,
+// laid out like the read page. Arabic is drawn by
 // html2canvas (as ExportPDF.jsx does in the main system), so the shaping is
 // the browser's own.
 //
 // A4 at 96 dpi; the page is drawn at this CSS size.
 export const PAGE = { width: 794, height: 1123, margin: 48 };
 const A4_MM = { width: 210, height: 297 };
-// The list's heading has no rows to split by, so it is cut: an endless pasted
-// heading drew a page taller than A4 (Codex, 2026-11-28). 100 characters at
-// the heading's size fit in a few lines.
-export const HEADING_MAX = 100;
+// The occasion's name has no rows to split by, so it is cut: an endless pasted
+// heading drew a page taller than A4 (Codex, 2026-11-28). The server keeps
+// the same 120 (services/occasionLists.js), which fit on the cover.
+export const NAME_MAX = 120;
 // What spills past A4 by less than the bottom margin is that margin's white
 // space, not a further page.
 const MARGIN_MM = (PAGE.margin / PAGE.width) * A4_MM.width;
@@ -23,16 +25,16 @@ const MARGIN_MM = (PAGE.margin / PAGE.width) * A4_MM.width;
 // there; one that fits on an empty page but not here starts a new page; one
 // taller than a page gets a page of its own (drawn across as many PDF pages
 // as it needs). Every block is placed exactly once, in order.
-// With groups (the nasheed each block belongs to, -1 for the list's heading),
-// every nasheed starts on a new page (owner, 2026-11-28); the heading stays on
-// the page of the first nasheed when they fit together.
+// With groups (the nasheed each block belongs to; -2 the cover, -1 the
+// contents), every group starts on a new page (owner, 2026-11-28 and
+// 2026-12-06): the cover, the contents, and each nasheed.
 export function layoutPages(heights, pageHeight, groups) {
   const pages = [];
   let current = [];
   let used = 0;
   heights.forEach((h, i) => {
     const prev = groups?.[current[current.length - 1]];
-    if (groups && current.length && groups[i] !== prev && prev !== -1) {
+    if (groups && current.length && groups[i] !== prev) {
       pages.push(current);
       current = [];
       used = 0;
@@ -112,20 +114,49 @@ function splitBlock(block, pageHeight) {
 }
 
 const VERSE_SIZE = 25;
-const HEADING = { textAlign: "center", fontSize: "36px", fontWeight: 800, margin: "0 0 18px", color: "#0b2a3a" };
-const TITLE = { display: "flex", justifyContent: "center", gap: "0.4em", fontSize: "30px", fontWeight: 700, margin: "0 0 32px", color: "#1d4a63" };
+const TITLE = { textAlign: "center", fontSize: "30px", fontWeight: 700, margin: "0 0 32px", color: "#1d4a63", overflowWrap: "anywhere" };
 const BLOCK = { padding: "0 0 26px" };
+const DARK = "#0b2a3a";
+// The cover (owner, 2026-12-06): one page tall, everything in the middle of the page.
+const COVER = {
+  height: `${PAGE.height - 2 * PAGE.margin}px`, boxSizing: "border-box", display: "flex", flexDirection: "column",
+  justifyContent: "center", alignItems: "center", textAlign: "center", gap: "28px", color: DARK,
+};
+const COVER_LOGO = { width: "200px", height: "200px", objectFit: "contain" };
+const COVER_BAND = { margin: 0, fontSize: "34px", fontWeight: 700, color: "#1d4a63" };
+const COVER_NAME = { margin: 0, fontSize: "44px", fontWeight: 800, lineHeight: 1.4, maxWidth: "100%", overflowWrap: "anywhere" };
+const COVER_DATE = { margin: 0, fontSize: "28px", fontWeight: 600 };
+const CONTENTS_TITLE = { ...TITLE, fontSize: "34px", color: DARK };
+const CONTENTS_ROW = { textAlign: "center", fontSize: "24px", padding: "8px 0", borderBottom: "1px solid #d6e2ea", overflowWrap: "anywhere" };
 
-function Blocks({ heading, nasheeds }) {
+// "2026-12-06" → "06/12/2026" (owner's call recorded in the spec).
+export function formatDate(day) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day || ""));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
+}
+
+// No numbers anywhere (owner, 2026-12-06): not on the titles, not in the contents.
+function Blocks({ occasion, nasheeds }) {
   return (
     <>
-      {heading && <div data-block="-1" style={BLOCK}><h1 style={HEADING}>{heading}</h1></div>}
+      {occasion && (
+        <div data-block="-2" style={COVER}>
+          <img src={logo} alt="" style={COVER_LOGO} />
+          <p style={COVER_BAND}>مُنشدوا جمعية تمهيد</p>
+          <h1 style={COVER_NAME}>{String(occasion.name || "").trim().slice(0, NAME_MAX)}</h1>
+          <p style={COVER_DATE}>{formatDate(occasion.date)}</p>
+        </div>
+      )}
+      {occasion && (
+        // Rows like a nasheed's, so a long contents goes on to the next page.
+        <div data-block="-1" style={BLOCK}>
+          <h2 style={CONTENTS_TITLE}>فهرس الأناشيد</h2>
+          {nasheeds.map((n, i) => <div key={i} className="nl-row" style={CONTENTS_ROW}>{n.title}</div>)}
+        </div>
+      )}
       {nasheeds.map((n, i) => (
         <div data-block={i} key={i} style={BLOCK}>
-          {/* Two boxes, so the number sits on the right of the title: html2canvas
-              does not place a number inside Arabic text the way the browser does.
-              One nasheed alone has no number (owner, 2026-11-30). */}
-          <h2 style={TITLE}>{nasheeds.length > 1 && <span>{`${i + 1}.`}</span>}<span>{n.title}</span></h2>
+          <h2 style={TITLE}>{n.title}</h2>
           <NasheedLines lines={n.lines} size={VERSE_SIZE} />
         </div>
       ))}
@@ -165,7 +196,9 @@ function addCanvas(doc, canvas, first) {
 }
 
 // font: the reader's chosen font (owner, 2026-12-01); the default otherwise.
-export async function buildNasheedPdf({ heading = "", nasheeds = [], font = DEFAULT_FONT }) {
+// occasion { name, date }: an occasion list's cover and contents (owner,
+// 2026-12-06); without it (one nasheed from its page) neither.
+export async function buildNasheedPdf({ occasion = null, nasheeds = [], font = DEFAULT_FONT }) {
   // Loaded only when a PDF is made: most visitors only read.
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import("html2canvas"), import("jspdf")]);
   const root = pageStyle(document.createElement("div"), font);
@@ -174,8 +207,10 @@ export async function buildNasheedPdf({ heading = "", nasheeds = [], font = DEFA
   document.body.appendChild(root);
   const react = createRoot(root);
   try {
-    flushSync(() => react.render(<Blocks heading={String(heading || "").trim().slice(0, HEADING_MAX)} nasheeds={nasheeds} />));
+    flushSync(() => react.render(<Blocks occasion={occasion} nasheeds={nasheeds} />));
     if (document.fonts?.ready) await document.fonts.ready;
+    // The cover's logo loaded before it is drawn.
+    await Promise.all([...root.querySelectorAll("img")].map((img) => img.decode?.().catch(() => {})));
     // Every half on one line (owner, 2026-12-02), now that the font is in.
     root.querySelectorAll(".nasheed-lines").forEach((el) => fitLines(el, VERSE_SIZE));
     const pageHeight = PAGE.height - 2 * PAGE.margin;

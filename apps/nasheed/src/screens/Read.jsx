@@ -83,7 +83,7 @@ export default function Read({ id }) {
     setReady(null);
     const made = id;
     try {
-      const blob = await buildNasheedPdf({ heading: "", nasheeds: [{ title: nasheed.title, lines: nasheed.lines }], font: font.family });
+      const blob = await buildNasheedPdf({ nasheeds: [{ title: nasheed.title, lines: nasheed.lines }], font: font.family });
       if (current.current === made) setReady({ blob, name: pdfFileName(nasheed.title) });
     } catch {
       toast.error("تعذّر إنشاء ملف PDF. حاول مرة أخرى.");

@@ -77,7 +77,7 @@ test("signed in, «إنشاء PDF» makes a PDF of this nasheed alone; «مشا�
   const c = await render();
   expect(button(c, "مشاركة")).toBeUndefined();
   await click(button(c, "إنشاء PDF"));
-  expect(pdf.buildNasheedPdf).toHaveBeenCalledWith({ heading: "", nasheeds: [{ title: NASHEED.title, lines: NASHEED.lines }], font: expect.stringContaining("IBM Plex Sans Arabic") });
+  expect(pdf.buildNasheedPdf).toHaveBeenCalledWith({ nasheeds: [{ title: NASHEED.title, lines: NASHEED.lines }], font: expect.stringContaining("IBM Plex Sans Arabic") });
   expect(pdf.sharePdf).not.toHaveBeenCalled();
   await click(button(c, "مشاركة"));
   expect(pdf.sharePdf).toHaveBeenCalledWith(expect.any(Blob), `أناشيد - ${NASHEED.title}.pdf`);

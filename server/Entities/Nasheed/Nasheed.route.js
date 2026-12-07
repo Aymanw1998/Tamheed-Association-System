@@ -6,6 +6,8 @@ const { requireNasheedHost } = require("../../middleware/requireNasheed");
 const { rateLimit } = require("../../middleware/rateLimit");
 const { requirePermission } = require("../../middleware/permissionMiddleware");
 const { logWithSource } = require("../../middleware/logger");
+const { lockedMessage } = require("../../middleware/lockGuard");
+const { lockOwner } = require("../../utils/permissions");
 
 // The nasheed site's API (owner, 2026-11-27), only on NASHEED_HOST.
 // Guests read: the list and one nasheed, title and lines only. Adding,
@@ -57,8 +59,39 @@ const handle = (work) => async (req, res) => {
   }
 };
 
-function createNasheedRouter({ library, bin, trash, auth, requireNasheed, audit, store }) {
+const OCCASION_ID = /^[0-9a-fA-F]{24}$/;
+const NOT_A_LIST = { ok: false, code: "NOT_FOUND", message: "القائمة غير موجودة" };
+const NO_CLIENT = { ok: false, code: "NO_CLIENT", message: "معرّف المتصفح مفقود" };
+const lockedBody = (holder) => ({ ok: false, code: "LOCKED", holder, message: lockedMessage(holder) });
+const clientIdOf = (req) => {
+  const id = req.get("X-Client-Id") || (typeof req.body?.clientId === "string" ? req.body.clientId : "");
+  return id && id.length <= 100 ? id : "";
+};
+// The list's lock key and the tab; the lock routes need the tab, a save or a
+// delete from a tab without one (opened before this change) is checked as nobody's.
+const occasionLock = (req, res, next) => {
+  if (!OCCASION_ID.test(String(req.params.id))) return res.status(404).json(NOT_A_LIST);
+  req.lockKey = `occasion:${String(req.params.id).toLowerCase()}`;
+  req.clientId = clientIdOf(req);
+  if (!req.clientId && /\/lock(\/|$)/.test(req.path)) return res.status(400).json(NO_CLIENT);
+  return next();
+};
+const lockRoute = (work) => async (req, res, next) => {
+  try {
+    return await work(req, res, next);
+  } catch (error) {
+    logWithSource("Nasheed.lock", error);
+    return res.status(500).json({ ok: false, message: SERVER_ERROR });
+  }
+};
+
+function createNasheedRouter({ library, bin, trash, auth, requireNasheed, audit, store, occasions, locks }) {
   const router = express.Router();
+  // A save or a delete while another tab holds the list's lock is refused (423).
+  const freeOrMine = lockRoute(async (req, res, next) => {
+    const holder = await locks().holderOf(req.lockKey, req.clientId || null);
+    return holder ? res.status(423).json(lockedBody(holder)) : next();
+  });
   router.use(requireNasheedHost, (req, res, next) => {
     res.set("Cache-Control", "no-store");
     res.set("X-Robots-Tag", "noindex");
@@ -108,6 +141,35 @@ function createNasheedRouter({ library, bin, trash, auth, requireNasheed, audit,
   router.post("/login", limitLogin, auth.login);
   router.post("/logout", auth.logout);
   router.get("/me", requireNasheed, auth.me);
+
+  // «قوائم المناسبات» (owner, 2026-12-06): every saved list is public; anyone
+  // signed in to the nasheed site creates, edits and deletes them, as anyone
+  // signed in built the one-off «بناء قائمة» before. Declared before "/:id".
+  router.get("/occasions", limitPublic, handle(async () => ({ occasions: await occasions().list() })));
+  router.get("/occasions/:id", limitPublic, handle(async (req) => ({ occasion: await occasions().get(req.params.id) })));
+  router.post("/occasions", requireNasheed, handle(async (req) => ({ occasion: await occasions().create(req.body || {}, req) })));
+  router.put("/occasions/:id", requireNasheed, occasionLock, freeOrMine, handle(async (req) => ({ occasion: await occasions().update(req.params.id, req.body || {}, req) })));
+  router.delete("/occasions/:id", requireNasheed, occasionLock, freeOrMine, handle((req) => occasions().remove(req.params.id, req.body || {}, req)));
+  // One tab edits a list at a time, as in the main system (owner, 2026-12-06):
+  // the same lock service and timings (services/locks.js: lapses 120 s after
+  // the last heartbeat), held by the browser tab (X-Client-Id; the tab
+  // closing sends it in the body, as sendBeacon sets no headers).
+  router.post("/occasions/:id/lock", requireNasheed, occasionLock, lockRoute(async (req, res) => {
+    try { await occasions().exists(req.params.id); } catch (error) {
+      if (error.status === 404) return res.status(404).json(NOT_A_LIST);
+      throw error;
+    }
+    const result = await locks().acquire(req.lockKey, { clientId: req.clientId, userId: req.actor.id, ...lockOwner(req.actor) });
+    if (result.ok) return res.status(200).json({ ok: true });
+    return res.status(423).json(lockedBody(result.holder));
+  }));
+  router.post("/occasions/:id/lock/heartbeat", requireNasheed, occasionLock, lockRoute(async (req, res) => (
+    (await locks().heartbeat(req.lockKey, req.clientId)) ? res.status(200).json({ ok: true }) : res.status(410).json({ ok: false, code: "LOST" })
+  )));
+  router.post("/occasions/:id/lock/release", requireNasheed, occasionLock, lockRoute(async (req, res) => {
+    await locks().release(req.lockKey, req.clientId);
+    return res.status(200).json({ ok: true });
+  }));
 
   // requireNasheed lets in anyone holding one of the keys; each write checks
   // its own here (and stays visible to test/route-guards.test.js).
@@ -171,6 +233,9 @@ function defaultRouter() {
   const { requireNasheed } = require("../../middleware/requireNasheed");
   return createNasheedRouter({
     library: () => require("../../services/nasheeds").nasheedLibrary(),
+    occasions: () => require("../../services/occasionLists").occasionLists(),
+    // The main system's lock service (one Locks collection, its timings).
+    locks: () => require("../Lock/Lock.route").locks,
     bin: () => require("../../services/recycleBin").recycleBin,
     trash: () => nasheedTrash || (nasheedTrash = require("../Trash/Trash.controller").createTrashController({ kinds: ["nasheed"] })),
     auth: require("./Nasheed.auth"),

@@ -1,5 +1,7 @@
 // Every call goes to /api/nasheed and carries the nasheed cookie (path
 // /api/nasheed). Answers { status, ok, data } and never throws.
+import { getClientId } from "./clientId";
+
 const BASE = "/api/nasheed";
 
 export const GENERIC_ERROR = "حدث خطأ غير متوقع، حاول مرة أخرى";
@@ -10,13 +12,15 @@ let onSignedOut = () => {};
 // The session tells the api what to do when a call finds the session gone.
 export const setSignedOutHandler = (fn) => { onSignedOut = typeof fn === "function" ? fn : () => {}; };
 
-async function call(path, { method = "GET", body } = {}) {
+async function call(path, { method = "GET", body, keepalive = false } = {}) {
   try {
     const res = await fetch(`${BASE}${path}`, {
       method,
+      keepalive,
       credentials: "include",
       cache: "no-store",
-      headers: { "Content-Type": "application/json" },
+      // The tab, for an occasion list's lock (owner, 2026-12-06).
+      headers: { "Content-Type": "application/json", "X-Client-Id": getClientId() },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     let data = null;
@@ -43,6 +47,28 @@ const send = (method, path, body) => call(path, { method, body: body ?? {} });
 // Anyone: the library, title and lines only.
 export const listPublic = () => call("/public");
 export const getPublic = (id) => call(`/public/${enc(id)}`);
+
+// «قوائم المناسبات» (owner, 2026-12-06): anyone reads; anyone signed in
+// creates, edits and deletes. Body { name, date: "YYYY-MM-DD", items: [id…] },
+// and updatedAt when editing.
+export const listOccasions = () => call("/occasions");
+export const getOccasion = (id) => call(`/occasions/${enc(id)}`);
+export const createOccasion = (body) => send("POST", "/occasions", body);
+export const updateOccasion = (id, body) => send("PUT", `/occasions/${enc(id)}`, body);
+// Only the version shown is deleted (409 otherwise).
+export const deleteOccasion = (id, updatedAt) => call(`/occasions/${enc(id)}`, { method: "DELETE", body: { updatedAt } });
+// One tab edits a list at a time, as in the main system: 423 { holder } when
+// another tab holds it; the heartbeat answers 410 when the lock was lost.
+export const lockOccasion = (id) => send("POST", `/occasions/${enc(id)}/lock`);
+export const heartbeatOccasion = (id) => send("POST", `/occasions/${enc(id)}/lock/heartbeat`);
+export const releaseOccasion = (id) => send("POST", `/occasions/${enc(id)}/lock/release`);
+// The tab closing: sendBeacon carries the cookie but no headers, so the tab
+// goes in the body.
+export function releaseOccasionOnClose(id) {
+  const body = new Blob([JSON.stringify({ clientId: getClientId() })], { type: "application/json" });
+  if (typeof navigator.sendBeacon === "function" && navigator.sendBeacon(`${BASE}/occasions/${enc(id)}/lock/release`, body)) return;
+  call(`/occasions/${enc(id)}/lock/release`, { method: "POST", body: {}, keepalive: true });
+}
 
 // Sign-in with the Tamheed ID number and password.
 export const login = (tz, password) => send("POST", "/login", { tz, password });

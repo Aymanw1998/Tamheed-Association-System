@@ -70,7 +70,8 @@ const PUBLIC_ROUTES = {
   // login-pass: a one-time pass replaces the password step.
   "It/It.route.js": ["POST /login", "POST /verify", "POST /login-pass", "POST /logout", "POST /passkey/login-options", "POST /passkey/login"],
   // The nasheed site (owner, 2026-11-27): NASHEED_HOST only, guests read titles and lines; sign-in with its own cookie.
-  "Nasheed/Nasheed.route.js": ["GET /public", "GET /public/:id", "GET /public/:id/audio", "POST /login", "POST /logout"],
+  // «قوائم المناسبات» (owner, 2026-12-06): every saved occasion list is public.
+  "Nasheed/Nasheed.route.js": ["GET /public", "GET /public/:id", "GET /public/:id/audio", "POST /login", "POST /logout", "GET /occasions", "GET /occasions/:id"],
   // The VAPID public key the browser needs before it can subscribe; nothing private.
   "Push/Push.route.js": ["GET /key"],
   // An <img> cannot send the Authorization header; the passport version is as
@@ -100,7 +101,11 @@ const ANY_ACTOR_ROUTES = {
   // The IT actor (requireIt) about himself: who he is, his pass to the everyday app (the handler checks the role), his own passkey.
   // ...and the server's own checks (backup, Drive copy, restore test, disk; owner, 2026-11-16): any IT user, nothing secret.
   // The nasheed actor (requireNasheed) about himself.
-  "Nasheed/Nasheed.route.js": ["GET /me"],
+  // «قوائم المناسبات» (owner, 2026-12-06): anyone signed in to the nasheed
+  // site creates, edits and deletes the occasion lists, as anyone signed in
+  // built the one-off «بناء قائمة» before; no key of its own.
+  // Its lock (one tab edits a list at a time): held by the caller's own tab.
+  "Nasheed/Nasheed.route.js": ["GET /me", "POST /occasions", "PUT /occasions/:id", "DELETE /occasions/:id", "POST /occasions/:id/lock", "POST /occasions/:id/lock/heartbeat", "POST /occasions/:id/lock/release"],
   "It/It.route.js": ["GET /me", "POST /system-pass", "POST /passkey/register-options", "POST /passkey/register", "POST /change-password", "GET /ops-status"],
 };
 

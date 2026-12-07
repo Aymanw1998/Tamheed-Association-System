@@ -110,3 +110,12 @@ test("the library keeps the list it shows for «السابقة» / «التال�
   await type(c.querySelector("input[type=search]"), "بدر");
   expect(kept()).toEqual(["a", "c"].map((x) => x.repeat(24)));
 });
+
+// «قوائم المناسبات» (owner, 2026-12-06): open to every guest.
+test("a guest sees «قوائم المناسبات» and no staff buttons", async () => {
+  const c = await render();
+  const link = [...c.querySelectorAll(".page-head a")].find((a) => a.textContent === "قوائم المناسبات");
+  expect(link.getAttribute("href")).toBe("/occasions");
+  expect(c.textContent).not.toContain("إضافة أنشودة");
+  expect(c.textContent).not.toContain("سلة المحذوفات");
+});

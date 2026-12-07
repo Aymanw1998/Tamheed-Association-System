@@ -16,4 +16,9 @@ const modelFor = (collection) => ({
 
 const NasheedModelDef = modelFor("Nasheeds");
 
-module.exports = { NasheedModelDef };
+// «قوائم المناسبات» (owner, 2026-12-06), public to every guest.
+// { name, date: "YYYY-MM-DD", items: [nasheed id, …] in order,
+//   createdBy, updatedBy, createdAt, updatedAt }
+const OccasionModelDef = modelFor("NasheedOccasions");
+
+module.exports = { NasheedModelDef, OccasionModelDef };

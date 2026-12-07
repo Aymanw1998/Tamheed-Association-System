@@ -102,7 +102,7 @@ test("a signed-in user sees the staff buttons and can sign out", async () => {
   window.localStorage.setItem("nasheed.playlists", JSON.stringify([{ id: "l1", name: "للسيارة", items: [] }]));
   const c = await mount(<App />);
   expect(byText(c, "a", "إضافة أنشودة")).toBeDefined();
-  expect(byText(c, "a", "بناء قائمة")).toBeDefined();
+  expect(byText(c, "a", "قوائم المناسبات")).toBeDefined();
   await click(button(c, "خروج"));
   expect(api.logout).toHaveBeenCalled();
   expect(byText(c, "a", "دخول")).toBeDefined();
@@ -139,12 +139,12 @@ test("the sign-in page opens under the same header with the logo", async () => {
 
 // Codex, 2026-11-28, finding 3: a user who may edit but not add sees no
 // «إضافة أنشودة», and /new tells him so instead of showing the form; the list
-// builder is open to anyone signed in.
+// occasion lists («قوائم المناسبات», 2026-12-06) are open to everyone.
 test("without nasheeds.create there is no «إضافة أنشودة» and /new shows no form", async () => {
   api.getMe.mockImplementation(() => ok({ user: { name: "محرر", permissions: ["nasheeds.edit"] } }));
   let c = await mount(<App />);
   expect(byText(c, "a", "إضافة أنشودة")).toBeUndefined();
-  expect(byText(c, "a", "بناء قائمة")).toBeDefined();
+  expect(byText(c, "a", "قوائم المناسبات")).toBeDefined();
   await unmountAll();
   window.history.replaceState(null, "", "/new");
   c = await mount(<App />);

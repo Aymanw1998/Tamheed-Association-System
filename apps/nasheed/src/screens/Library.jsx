@@ -8,8 +8,8 @@ import { downloadedIds } from "../offline/store";
 import { saveBrowse } from "../browse";
 
 // Every nasheed, A–Z, with a search over the title and every line (owner,
-// 2026-11-27). Anyone may read; the manager also sees «إضافة أنشودة» and
-// «بناء قائمة».
+// 2026-11-27). Anyone may read and open «قوائم المناسبات» (2026-12-06); the
+// manager also sees «إضافة أنشودة».
 export default function Library() {
   const { user } = useSession();
   const [list, setList] = useState(null);
@@ -45,14 +45,13 @@ export default function Library() {
     <section className="page">
       <div className="page-head">
         <h1>الأناشيد</h1>
-        {user && (
-          <div className="row">
-            {can(user, "nasheeds.create") && <Link to="/new" className="button primary">إضافة أنشودة</Link>}
-            {can(user, "nasheeds.create") && <Link to="/import" className="button">استيراد من ملف</Link>}
-            <Link to="/build" className="button">بناء قائمة</Link>
-            {can(user, "nasheeds.delete") && <Link to="/trash" className="button">سلة المحذوفات</Link>}
-          </div>
-        )}
+        <div className="row">
+          {can(user, "nasheeds.create") && <Link to="/new" className="button primary">إضافة أنشودة</Link>}
+          {can(user, "nasheeds.create") && <Link to="/import" className="button">استيراد من ملف</Link>}
+          {/* For everyone (owner, 2026-12-06). */}
+          <Link to="/occasions" className="button">قوائم المناسبات</Link>
+          {can(user, "nasheeds.delete") && <Link to="/trash" className="button">سلة المحذوفات</Link>}
+        </div>
       </div>
       <div className="toolbar">
         <input type="search" aria-label="بحث في العناوين والأبيات" placeholder="ابحث بعنوان أو بكلمة من الأبيات" value={query} onChange={(e) => setQuery(e.target.value)} />

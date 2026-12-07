@@ -4,7 +4,8 @@ import { Toaster } from "./ui/toast.jsx";
 import Library from "./screens/Library.jsx";
 import Read from "./screens/Read.jsx";
 import Edit from "./screens/Edit.jsx";
-import Build from "./screens/Build.jsx";
+import OccasionEdit from "./screens/OccasionEdit.jsx";
+import { Occasion, Occasions } from "./screens/Occasions.jsx";
 import Trash from "./screens/Trash.jsx";
 import SignIn from "./screens/SignIn.jsx";
 import Playlists from "./screens/Playlists.jsx";
@@ -18,10 +19,13 @@ import QuickSearch from "./ui/QuickSearch.jsx";
 
 // The nasheed site (owner, 2026-11-27). Guests read the library; the manager
 // (nasheeds.create, .edit, .delete, each its own key) adds, edits, deletes;
-// anyone signed in builds a list for the PDF.
+// anyone signed in keeps the occasion lists, which everyone sees.
 //   /            the library        /n/:id       one nasheed
 //   /new         a new nasheed      /n/:id/edit  edit one
-//   /build       build a list       /login       staff sign-in
+//   /occasions   «قوائم المناسبات» (anyone, owner 2026-12-06), /occasions/:id one;
+//                /occasions/new and /occasions/:id/edit (anyone signed in)
+//   /build       the old «بناء قائمة» address: a new occasion list
+//   /login       staff sign-in
 //   /trash       «سلة المحذوفات» (nasheeds.delete, owner 2026-11-30)
 //   /lists       «قوائمي», /lists/:id one of them (anyone, owner 2026-12-03)
 //   /merge       merge nasheeds into one (nasheeds.edit and .delete, 2026-12-05)
@@ -31,14 +35,19 @@ const ID = "([0-9a-fA-F]{24})";
 function Screen({ path }) {
   if (path === "/login") return <SignIn />;
   if (path === "/new") return <StaffOnly need="nasheeds.create"><Edit /></StaffOnly>;
-  if (path === "/build") return <StaffOnly><Build /></StaffOnly>;
+  if (path === "/build" || path === "/occasions/new") return <StaffOnly><OccasionEdit /></StaffOnly>;
+  if (path === "/occasions") return <Occasions />;
   if (path === "/trash") return <StaffOnly need="nasheeds.delete"><Trash /></StaffOnly>;
   if (path === "/lists") return <Playlists />;
   if (path === "/import") return <StaffOnly need="nasheeds.create"><Import /></StaffOnly>;
   if (path === "/merge") return <StaffOnly need="nasheeds.delete"><StaffOnly need="nasheeds.edit"><Merge /></StaffOnly></StaffOnly>;
   const list = path.match(/^\/lists\/([a-z0-9]{1,40})$/);
   if (list) return <Playlists id={list[1]} />;
-  let m = path.match(new RegExp(`^/n/${ID}/edit$`));
+  let m = path.match(new RegExp(`^/occasions/${ID}/edit$`));
+  if (m) return <StaffOnly><OccasionEdit key={m[1]} id={m[1]} /></StaffOnly>;
+  m = path.match(new RegExp(`^/occasions/${ID}$`));
+  if (m) return <Occasion key={m[1]} id={m[1]} />;
+  m = path.match(new RegExp(`^/n/${ID}/edit$`));
   if (m) return <StaffOnly need="nasheeds.edit"><Edit id={m[1]} /></StaffOnly>;
   m = path.match(new RegExp(`^/n/${ID}$`));
   if (m) return <Read id={m[1]} />;

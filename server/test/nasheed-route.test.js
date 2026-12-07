@@ -9,6 +9,8 @@ const cookieParser = require("cookie-parser");
 
 process.env.NASHEED_HOST = "nasheed.example.test";
 const { createNasheedRouter, nasheedJson } = require("../Entities/Nasheed/Nasheed.route");
+const { createLocks } = require("../services/locks");
+const { lockModel } = require("./helpers/lockModel");
 const ALL_KEYS = ["nasheeds.create", "nasheeds.edit", "nasheeds.delete", "nasheeds.purge"];
 
 const ID = "a".repeat(24);
@@ -68,6 +70,19 @@ async function setup({ keys = ALL_KEYS, driveDown = false, endless = null, failU
     restore: (req, res) => { calls.push(`trash.restore:${req.params.id}`); res.json({ ok: true }); },
     purge: (req, res) => { calls.push(`trash.purge:${req.params.id}`); res.json({ ok: true }); },
   };
+  // «قوائم المناسبات» (owner, 2026-12-06): a stub that records what reached it.
+  const occasions = {
+    async list() { calls.push("occasions.list"); return [{ _id: ID, name: "حفل", date: "2026-12-06", count: 1 }]; },
+    async get(id) { calls.push(`occasions.get:${id}`); if (id !== ID) throw fail(404, "NOT_FOUND"); return { _id: ID, name: "حفل", items: [] }; },
+    async create(body, req) { calls.push(`occasions.create:${body.name}:${req.actor.tz}`); return { _id: ID, name: body.name }; },
+    async update(id, body, req) {
+      calls.push(`occasions.update:${id}:${body.updatedAt}:${req.actor.tz}`);
+      if (body.updatedAt === "old") throw Object.assign(new Error("تغيّرت القائمة في هذه الأثناء. أعد التحميل."), { status: 409, code: "STALE" });
+      return { _id: id, name: body.name };
+    },
+    async remove(id, body, req) { calls.push(`occasions.remove:${id}:${body.updatedAt}:${req.actor.tz}`); return {}; },
+    async exists(id) { calls.push(`occasions.exists:${id}`); if (id !== ID) throw fail(404, "NOT_FOUND"); return true; },
+  };
   const signedIn = (req, res, next) => {
     if (!req.cookies?.nasheed_session) return res.status(401).json({ ok: false, code: "NASHEED_SIGNED_OUT" });
     req.actor = { tz: "900000002", name: "منشد", permissions: new Set(keys) };
@@ -83,7 +98,10 @@ async function setup({ keys = ALL_KEYS, driveDown = false, endless = null, failU
   app.use("/api/nasheed", nasheedJson);
   app.use(express.json());
   app.use(cookieParser());
-  app.use("/api/nasheed", createNasheedRouter({ library: () => library, bin: () => bin, trash: () => trash, auth, requireNasheed: signedIn, store: () => store, audit: { record: async (req, entry) => audits.push(entry) } }));
+  // The real lock service over an in-memory collection (owner, 2026-12-06).
+  const lockClock = { now: Date.parse("2026-12-06T10:00:00Z") };
+  const locks = createLocks({ model: lockModel(), hub: { broadcastStaff: () => {} }, now: () => lockClock.now });
+  app.use("/api/nasheed", createNasheedRouter({ locks: () => locks, occasions: () => occasions, library: () => library, bin: () => bin, trash: () => trash, auth, requireNasheed: signedIn, store: () => store, audit: { record: async (req, entry) => audits.push(entry) } }));
   const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
   const port = server.address().port;
   // fetch() drops a Host header, so plain http.request.
@@ -105,7 +123,7 @@ async function setup({ keys = ALL_KEYS, driveDown = false, endless = null, failU
     request.on("error", reject);
     request.end(data);
   });
-  return { call, calls, uploads, audits, port, close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(r); }) };
+  return { call, calls, uploads, audits, port, lockClock, close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(r); }) };
 }
 
 test("every route answers 404 on another host and without NASHEED_HOST", async () => {
@@ -453,5 +471,81 @@ test("merging needs both nasheeds.edit and nasheeds.delete and passes the title 
     assert.equal(r.status, 200);
     assert.equal(r.body.nasheed.title, "طلع البدر");
     assert.deepEqual(w.calls, [`merge:طلع البدر:${"c".repeat(24)},${ID}:900000002`]);
+  } finally { await w.close(); }
+});
+
+// «قوائم المناسبات» (owner, 2026-12-06): anyone reads; anyone signed in to
+// the nasheed site, whatever key they hold, creates, edits and deletes.
+test("occasion lists: guests read, anyone signed in writes", async () => {
+  const w = await setup({ keys: ["nasheeds.create"] });
+  try {
+    const list = await w.call("GET", "/occasions");
+    assert.equal(list.status, 200);
+    assert.equal(list.body.occasions[0].name, "حفل");
+    assert.equal(list.headers.get("cache-control"), "no-store");
+    assert.equal((await w.call("GET", `/occasions/${ID}`)).body.occasion._id, ID);
+    assert.equal((await w.call("GET", `/occasions/${"b".repeat(24)}`)).status, 404);
+    for (const [method, path] of [["POST", "/occasions"], ["PUT", `/occasions/${ID}`], ["DELETE", `/occasions/${ID}`]]) {
+      assert.equal((await w.call(method, path, { body: { name: "x" } })).status, 401, `${method} ${path}`);
+    }
+    assert.equal((await w.call("POST", "/occasions", { session: true, body: { name: "ليلة" } })).body.occasion.name, "ليلة");
+    assert.equal((await w.call("PUT", `/occasions/${ID}`, { session: true, body: { name: "ليلة", updatedAt: "now" } })).status, 200);
+    const stale = await w.call("PUT", `/occasions/${ID}`, { session: true, body: { name: "ليلة", updatedAt: "old" } });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.body.code, "STALE");
+    assert.equal((await w.call("DELETE", `/occasions/${ID}`, { session: true, body: { updatedAt: "now" } })).status, 200);
+    assert.deepEqual(w.calls.filter((c) => /^occasions\.(create|update|remove)/.test(c)), [
+      "occasions.create:ليلة:900000002", `occasions.update:${ID}:now:900000002`, `occasions.update:${ID}:old:900000002`, `occasions.remove:${ID}:now:900000002`,
+    ]);
+    assert.equal(w.calls.some((c) => /^(update|remove)$/.test(c)), false);
+  } finally { await w.close(); }
+});
+
+// «قوائم المناسبات», like the main system (owner, 2026-12-06): one browser
+// tab at a time edits a list. The tab holds the lock while the edit page is
+// open (heartbeat), another tab is told who holds it, and a save or delete
+// from another tab is refused while it is held. A lock left without a
+// heartbeat for 120 s lapses.
+test("occasion lists: one tab edits at a time", async () => {
+  const w = await setup();
+  const tab = (id) => ({ session: true, headers: { "X-Client-Id": id } });
+  const lock = `/occasions/${ID}/lock`;
+  try {
+    assert.equal((await w.call("POST", lock, { headers: { "X-Client-Id": "a" } })).status, 401);
+    assert.equal((await w.call("POST", lock, { session: true })).status, 400);
+    assert.equal((await w.call("POST", `/occasions/nope/lock`, tab("a"))).status, 404);
+    // A list that does not exist is not locked (review 2026-12-07).
+    assert.equal((await w.call("POST", `/occasions/${"b".repeat(24)}/lock`, tab("a"))).status, 404);
+    // Nobody holds it: a save from a tab without an id passes.
+    assert.equal((await w.call("PUT", `/occasions/${ID}`, { session: true, body: { name: "x", updatedAt: "now" } })).status, 200);
+    assert.equal((await w.call("POST", lock, tab("a"))).status, 200);
+    // The same tab again (a refresh) keeps it.
+    assert.equal((await w.call("POST", lock, tab("a"))).status, 200);
+    const other = await w.call("POST", lock, tab("b"));
+    assert.equal(other.status, 423);
+    assert.equal(other.body.code, "LOCKED");
+    assert.equal(other.body.holder.name, "منشد");
+    assert.match(other.body.message, /مفتوح الآن لدى منشد/);
+    // Another tab cannot save or delete meanwhile; the holder can.
+    assert.equal((await w.call("PUT", `/occasions/${ID}`, { ...tab("b"), body: { name: "x", updatedAt: "now" } })).status, 423);
+    assert.equal((await w.call("DELETE", `/occasions/${ID}`, tab("b"))).status, 423);
+    // A tab without an id is refused too while someone holds it.
+    assert.equal((await w.call("PUT", `/occasions/${ID}`, { session: true, body: { name: "x", updatedAt: "now" } })).status, 423);
+    assert.equal((await w.call("DELETE", `/occasions/${ID}`, { session: true })).status, 423);
+    assert.equal((await w.call("PUT", `/occasions/${ID}`, { ...tab("a"), body: { name: "x", updatedAt: "now" } })).status, 200);
+    // Heartbeat: the holder 200, another tab 410.
+    assert.equal((await w.call("POST", `${lock}/heartbeat`, tab("a"))).status, 200);
+    assert.equal((await w.call("POST", `${lock}/heartbeat`, tab("b"))).status, 410);
+    // Release by another tab does nothing; by the holder frees it.
+    await w.call("POST", `${lock}/release`, tab("b"));
+    assert.equal((await w.call("POST", lock, tab("b"))).status, 423);
+    assert.equal((await w.call("POST", `${lock}/release`, tab("a"))).status, 200);
+    assert.equal((await w.call("POST", lock, tab("b"))).status, 200);
+    // A tab closing sends its id in the body (sendBeacon sets no headers).
+    assert.equal((await w.call("POST", `${lock}/release`, { session: true, body: { clientId: "b" } })).status, 200);
+    assert.equal((await w.call("POST", lock, tab("a"))).status, 200);
+    // No heartbeat for 120 s: the lock lapses and another tab gets it.
+    w.lockClock.now += 121 * 1000;
+    assert.equal((await w.call("POST", lock, tab("b"))).status, 200);
   } finally { await w.close(); }
 });
