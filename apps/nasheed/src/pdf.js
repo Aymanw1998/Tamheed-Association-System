@@ -5,7 +5,8 @@ import logo from "./logo.png";
 
 // The list's PDF (owner, 2026-11-27), built in the browser: A4, right to
 // left. For an occasion list (owner, 2026-12-06) a cover and «فهرس الأناشيد»
-// first; then each nasheed on its own page, its title (no number) and lines,
+// first, the contents giving the page each nasheed starts on (owner,
+// 2026-12-07); then each nasheed on its own page, its title (no number) and lines,
 // laid out like the read page. Arabic is drawn by
 // html2canvas (as ExportPDF.jsx does in the main system), so the shaping is
 // the browser's own.
@@ -127,7 +128,12 @@ const COVER_BAND = { margin: 0, fontSize: "34px", fontWeight: 700, color: "#1d4a
 const COVER_NAME = { margin: 0, fontSize: "44px", fontWeight: 800, lineHeight: 1.4, maxWidth: "100%", overflowWrap: "anywhere" };
 const COVER_DATE = { margin: 0, fontSize: "28px", fontWeight: 600 };
 const CONTENTS_TITLE = { ...TITLE, fontSize: "34px", color: DARK };
-const CONTENTS_ROW = { textAlign: "center", fontSize: "24px", padding: "8px 0", borderBottom: "1px solid #d6e2ea", overflowWrap: "anywhere" };
+// A row as in the owner's sample (2026-12-07): the title on the right, a
+// dashed line, the page on the left.
+const CONTENTS_ROW = { display: "flex", alignItems: "flex-end", gap: "12px", fontSize: "24px", padding: "6px 0" };
+const TOC_TITLE = { minWidth: 0, maxWidth: "80%", overflowWrap: "anywhere" };
+const TOC_LEADER = { flex: "1 1 auto", minWidth: "40px", marginBottom: "9px", borderBottomWidth: "2px", borderBottomStyle: "dashed", borderBottomColor: "#8aa5b5" };
+const TOC_PAGE = { minWidth: "36px", textAlign: "left", fontWeight: 700 };
 
 // "2026-12-06" → "06/12/2026" (owner's call recorded in the spec).
 export function formatDate(day) {
@@ -135,14 +141,14 @@ export function formatDate(day) {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
 }
 
-// No numbers anywhere (owner, 2026-12-06): not on the titles, not in the contents.
+// No numbers on the titles (owner, 2026-12-06); the contents give pages (2026-12-07).
 function Blocks({ occasion, nasheeds }) {
   return (
     <>
       {occasion && (
         <div data-block="-2" style={COVER}>
           <img src={logo} alt="" style={COVER_LOGO} />
-          <p style={COVER_BAND}>مُنشدوا جمعية تمهيد</p>
+          <p style={COVER_BAND}>فرقة تمهيد للإنشاد</p>
           <h1 style={COVER_NAME}>{String(occasion.name || "").trim().slice(0, NAME_MAX)}</h1>
           <p style={COVER_DATE}>{formatDate(occasion.date)}</p>
         </div>
@@ -151,7 +157,13 @@ function Blocks({ occasion, nasheeds }) {
         // Rows like a nasheed's, so a long contents goes on to the next page.
         <div data-block="-1" style={BLOCK}>
           <h2 style={CONTENTS_TITLE}>فهرس الأناشيد</h2>
-          {nasheeds.map((n, i) => <div key={i} className="nl-row" style={CONTENTS_ROW}>{n.title}</div>)}
+          {nasheeds.map((n, i) => (
+            <div key={i} className="nl-row" data-toc={i} style={CONTENTS_ROW}>
+              <span className="toc-title" style={TOC_TITLE}>{n.title}</span>
+              <span className="toc-leader" style={TOC_LEADER} />
+              <span className="toc-page" style={TOC_PAGE} />
+            </div>
+          ))}
         </div>
       )}
       {nasheeds.map((n, i) => (
@@ -195,6 +207,22 @@ function addCanvas(doc, canvas, first) {
   } while (offset < heightMm - MARGIN_MM);
 }
 
+// The page each nasheed starts on, counted from the first page as 1, written
+// into the contents. A laid-out page is one PDF page, except a block taller
+// than a page, drawn across as many as addCanvas needs.
+function numberContents(blocks, pages, heights, groups) {
+  const first = new Map();
+  let number = 1;
+  pages.forEach((page) => {
+    page.forEach((i) => { if (groups[i] >= 0 && !first.has(groups[i])) first.set(groups[i], number); });
+    const drawn = page.reduce((sum, i) => sum + heights[i], 0) + 2 * PAGE.margin;
+    number += Math.max(1, Math.ceil((drawn - PAGE.margin) / PAGE.height));
+  });
+  blocks.forEach((b) => b.querySelectorAll("[data-toc]").forEach((row) => {
+    row.querySelector(".toc-page").textContent = String(first.get(Number(row.dataset.toc)) ?? "");
+  }));
+}
+
 // font: the reader's chosen font (owner, 2026-12-01); the default otherwise.
 // occasion { name, date }: an occasion list's cover and contents (owner,
 // 2026-12-06); without it (one nasheed from its page) neither.
@@ -220,7 +248,10 @@ export async function buildNasheedPdf({ occasion = null, nasheeds = [], font = D
     root.appendChild(work);
     [...work.children].forEach((b) => { if (heightOf(b) > pageHeight) splitBlock(b, pageHeight); });
     const blocks = [...work.children];
-    const pages = layoutPages(blocks.map(heightOf), pageHeight, blocks.map((b) => Number(b.dataset.block)));
+    const heights = blocks.map(heightOf);
+    const groups = blocks.map((b) => Number(b.dataset.block));
+    const pages = layoutPages(heights, pageHeight, groups);
+    numberContents(blocks, pages, heights, groups);
 
     const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
     for (let p = 0; p < pages.length; p += 1) {

@@ -23,9 +23,13 @@ on its own page.
   anything.
 - The PDF:
   1. Page 1, the cover, everything centred horizontally and vertically on
-     the page: the logo; under it «مُنشدوا جمعية تمهيد»; under it the
+     the page: the logo; under it «فرقة تمهيد للإنشاد» (owner, 2026-12-07; was «مُنشدوا جمعية تمهيد»); under it the
      occasion name; under it the date.
-  2. Page 2, «فهرس الأناشيد»: the titles in order, with no numbers.
+  2. Page 2, «فهرس الأناشيد»: the titles in order, no numbers before them;
+     each with the page it starts on (owner, 2026-12-07, after a sample of
+     theirs): the title on the right, a dashed line, the page on the left,
+     counted from the cover as 1. A long contents goes on to the next page.
+     The pages themselves carry no numbers.
   3. From page 3, each nasheed starts on a page of its own, its title with
      no number (the «1.», «2.» of today is removed). A long nasheed continues
      on the next page, as it does today.
@@ -34,7 +38,6 @@ on its own page.
 ## Non-goals
 
 - A Word file (dropped by the owner).
-- Page numbers in the table of contents.
 - Any change to the listeners' own «قوائمي».
 
 ## Decisions

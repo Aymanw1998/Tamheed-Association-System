@@ -1,6 +1,6 @@
 // The list's PDF (owner, 2026-11-27; «قوائم المناسبات» 2026-12-06): A4, right
-// to left, a cover and «فهرس الأناشيد», then each nasheed on its own page with
-// no number. Sharing opens the phone's share sheet, else downloads.
+// to left, a cover and «فهرس الأناشيد» (each title with the page it starts
+// on), then each nasheed on its own page with no number. Sharing opens the phone's share sheet, else downloads.
 import { layoutPages, splitRows, buildNasheedPdf, sharePdf, pdfFileName, formatDate, PAGE, NAME_MAX } from "./pdf";
 import html2canvas from "html2canvas";
 
@@ -34,7 +34,8 @@ test("layoutPages gives a block taller than a page its own page and drops none",
 });
 
 // «قوائم المناسبات» (owner, 2026-12-06): a cover, «فهرس الأناشيد», then each
-// nasheed on its own page; no numbers anywhere.
+// nasheed on its own page; no numbers on the titles. The contents give each
+// nasheed's page (owner, 2026-12-07, after a sample of theirs).
 const OCCASION = { name: "حفل الختام", date: "2026-12-06" };
 const blankCanvas = () => ({ width: PAGE.width * 2, height: 400, toDataURL: () => "data:image/png;base64,AAAA" });
 
@@ -55,8 +56,8 @@ test("buildNasheedPdf draws the cover, the contents and the nasheeds in order, r
   });
   expect(blob.type).toBe("application/pdf");
   expect(pages).toHaveLength(4);
-  expect(pages[0]).toBe("مُنشدوا جمعية تمهيدحفل الختام06/12/2026");
-  expect(pages[1]).toBe("فهرس الأناشيدالثانيالأول");
+  expect(pages[0]).toBe("فرقة تمهيد للإنشادحفل الختام06/12/2026");
+  expect(pages[1]).toBe("فهرس الأناشيدالثاني3الأول4");
   expect(pages[2]).toContain("الثاني");
   expect(pages[3]).toContain("الأول");
   expect(pages.join("")).not.toMatch(/\d\./);
@@ -86,7 +87,7 @@ test("contents longer than a page continue on the next page, every title once", 
   const contents = [];
   html2canvas.mockImplementation(async (el) => {
     const block = el.querySelector("[data-block='-1']");
-    if (block) contents.push({ rows: [...block.querySelectorAll(".nl-row")].map((r) => r.textContent), height: height(block) });
+    if (block) contents.push({ rows: [...block.querySelectorAll(".nl-row .toc-title")].map((r) => r.textContent), height: height(block) });
     return blankCanvas();
   });
   const nasheeds = Array.from({ length: 30 }, (_, i) => ({ title: `أنشودة ${i + 1}`, lines: [{ kind: "center", text: "س" }] }));
@@ -95,6 +96,32 @@ test("contents longer than a page continue on the next page, every title once", 
   expect(contents.length).toBeGreaterThan(1);
   contents.forEach((p) => expect(p.height).toBeLessThanOrEqual(PAGE.height - 2 * PAGE.margin));
   expect(contents.flatMap((p) => p.rows)).toEqual(nasheeds.map((n) => n.title));
+});
+
+// Like the owner's sample (2026-12-07): the title on the right, a dashed line,
+// the page on the left; pages counted from the cover as 1, each nasheed's
+// first page, after contents of two pages and a nasheed of two.
+test("the contents give the page each nasheed starts on", async () => {
+  const ROW = 100;
+  const height = (el) => {
+    if (el.classList.contains("nl-row")) return ROW;
+    if (el.tagName === "H2") return 50;
+    if (el.hasAttribute("data-block")) return (el.querySelector("h2") ? 50 : 0) + el.querySelectorAll(".nl-row").length * ROW;
+    return 0;
+  };
+  const spy = jest.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function get() { return height(this); });
+  const rows = [];
+  html2canvas.mockImplementation(async (el) => {
+    el.querySelectorAll("[data-block='-1'] .nl-row").forEach((r) => rows.push(r));
+    return blankCanvas();
+  });
+  const line = { kind: "center", text: "س" };
+  const nasheeds = Array.from({ length: 12 }, (_, i) => ({ title: `أنشودة ${i + 1}`, lines: i === 0 ? Array(15).fill(line) : [line] }));
+  await buildNasheedPdf({ occasion: OCCASION, nasheeds });
+  spy.mockRestore();
+  expect(rows.map((r) => r.querySelector(".toc-page").textContent)).toEqual(["4", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"]);
+  expect(rows[0].querySelector(".toc-title").textContent).toBe("أنشودة 1");
+  expect(rows[0].querySelector(".toc-leader").style.borderBottomStyle).toBe("dashed");
 });
 
 test("formatDate shows a stored day as dd/mm/yyyy", () => {
@@ -280,7 +307,7 @@ test("the occasion name on the cover breaks a long word inside the page", async 
 // on the nasheed's own page (review 2026-12-07).
 test("a long title breaks inside the page in the contents and on its page", async () => {
   const seen = [];
-  html2canvas.mockImplementation(async (el) => { seen.push(...el.querySelectorAll("h2, .nl-row")); return blankCanvas(); });
+  html2canvas.mockImplementation(async (el) => { seen.push(...el.querySelectorAll("h2, .toc-title")); return blankCanvas(); });
   await buildNasheedPdf({ occasion: { name: "حفل", date: "2026-12-06" }, nasheeds: [{ title: "ط".repeat(120), lines: [{ kind: "center", text: "س" }] }] });
   const long = seen.filter((el) => el.textContent === "ط".repeat(120));
   expect(long.length).toBeGreaterThanOrEqual(2);
